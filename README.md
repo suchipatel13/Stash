@@ -1,24 +1,24 @@
 # Stash
 
-[Try the public demo](https://stash-saves-73kj.localpesto1.chatgpt.site)
+[Try the public demo](https://suchipatel13.github.io/Stash/)
 
 Remember the pasta recipe but forget where you saved it? Stash puts Instagram saves and TikTok favorites in one searchable library.
 
 ## Try it in 30 seconds
 
-1. Choose **Try the demo**, select both apps, and open your library.
-2. Search for **pasta**, then clear the search and filter by **Travel**.
-3. Open a card to change its title or category. Demo changes disappear when you refresh.
+1. Choose **Try the demo** to open 18 sample posts from both platforms.
+2. Choose **Food**, then search for **chicken** to narrow the list to two recipes.
+3. Choose **Edit sample** to change a title, keywords or category. Demo changes disappear when you refresh.
 
 ## Import your saves
 
-Choose Instagram or TikTok to open the platform’s export settings. Request JSON, then return to Stash and select the ZIP or extracted JSON. Review the count and sample titles before importing. You can also paste links with descriptive titles from **Add posts**.
+Choose an import option for platform-specific export instructions. Request JSON, then return to Stash and select the ZIP or extracted JSON. Review the count and sample titles before importing. You can also paste links with descriptive titles from **Add posts**.
 
 Stash reads supported saved-post and favorite-video records locally. It skips duplicate links and uses title and URL keywords to suggest categories. Exports sometimes contain only IDs or creator names. Edit these entries to make them easier to find.
 
 ## Privacy and limitations
 
-- The connection buttons open export settings. There is no OAuth connection or background sync.
+- Imports use a downloaded file or pasted links. There is no OAuth connection or background sync.
 - Stash stores links and available labels, not video files. Removed or private posts may be inaccessible.
 - The personal library uses browser storage encrypted with AES-GCM and a password-derived key. Keep your password and original export. Clearing browser data removes your library and there is no password recovery.
 - Import support has been tested with synthetic files. Platform export formats vary. Never commit actual account exports to GitHub.
