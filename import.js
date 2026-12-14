@@ -1,3 +1,16 @@
+const savedName=/(?:^|\/)saved(?:[_ ](?:posts|reels|media|collections))?(?:[_ ]?\d+| \(\d+\))?\.(?:html?|json)$/i
+function parseExportText(text,i,name){
+ if(!i||!text.trimStart().startsWith('<'))return extract(JSON.parse(text),i,name)
+ if(!savedName.test(name)&&name.toLowerCase()!=='saved')return []
+ // Read only post anchors. Never render the archive or fetch its resources.
+ const items=[]
+ for(const match of text.matchAll(/<a\b[^>]*?\shref\s*=\s*["']([^"'<>]+)["'][^>]*>([^<]*)/gi)){
+ const href=match[1].replace(/&amp;/gi,'&').split(/[?#]/)[0].replace(/\/$/,'')
+ const label=match[2].trim()
+ items.push({href,title:/^(?:https?:|saved post|view post|saved reel)/i.test(label)?'':label})
+ }
+ return extract({saved_posts:items},1)
+}
 const norm=x=>x.toLowerCase().replace(/[^a-z]/g,'')
 function extract(json,i,file=''){
  const out=[],ig=i===1
@@ -25,7 +38,7 @@ async function readExport(file,i){
  const limit=100*1024*1024
  if(!/\.zip$/i.test(file.name)){
  if(file.size>limit)throw Error()
- return extract(JSON.parse(await file.text()),i,file.name)
+ return parseExportText(await file.text(),i,file.name)
  }
  const tail=new DataView(await file.slice(-65557).arrayBuffer())
  let end=tail.byteLength-22
@@ -37,14 +50,14 @@ async function readExport(file,i){
  for(let p=0;p<dir.byteLength;){
  const n=j=>dir.getUint16(p+j,true),l=j=>dir.getUint32(p+j,true)
  const path=decode(new Uint8Array(dir.buffer,p+46,n(28)))
- if((i?/(^|\/)saved[_ ](?:posts|reels|media)(?:_\d+)?\.json$/i:/(^|\/)(?:user_data_tiktok[^/]*|tiktok[_ ]data|activity|your[_ ]activity|favou?rite[_ ]videos)\.json$/i).test(path)){
+ if((i?savedName:/(^|\/)(?:user_data_tiktok[^/]*|tiktok[_ ]data|activity|your[_ ]activity|favou?rite[_ ]videos)\.json$/i).test(path)){
  if((size+=l(24))>limit||l(20)>limit||![0,8].includes(n(10)))throw Error()
  const pos=l(42),h=new DataView(await file.slice(pos,pos+30).arrayBuffer()),start=pos+30+h.getUint16(26,true)+h.getUint16(28,true)
  const chunk=file.slice(start,start+l(20))
  const stream=n(10)?chunk.stream().pipeThrough(new DecompressionStream('deflate-raw')):chunk.stream()
  let bytes=new Uint8Array(l(24)),cursor=0
  for await(const part of stream){bytes.set(part,cursor);cursor+=part.length}
- rows=rows.concat(extract(JSON.parse(decode(bytes)),i,path))
+ rows=rows.concat(parseExportText(decode(bytes),i,path))
  }
  p+=46+n(28)+n(30)+n(32)
  }
@@ -62,15 +75,26 @@ function platform(i){
  step.insertAdjacentHTML('beforebegin','<button class=primary id=pasteLinks>Paste TikTok links instead</button><small>In TikTok, tap Share → Copy link on a video.</small>')
  $('#pasteLinks').onclick=()=>{const openLinks=()=>{home();add()};if(data)openLinks();else login(openLinks)}
  }
+ if(i){
+ const input=panel.querySelector('input')
+ input.accept='.zip,.html,.htm,.json'
+ const link=panel.querySelector('a.external')
+ link.previousElementSibling.textContent='Choose your original ZIP, or open the saved folder and select the file inside.'
+ link.nextElementSibling.innerHTML='<strong>your_instagram_activity → saved</strong><br>Choose saved_posts.html or saved_posts.json.'
+ link.textContent='Request a new export on Instagram ↗'
+ link.style.cssText='background:none;color:inherit;text-decoration:underline;font-size:14px'
+ panel.append(link)
+ }
  const preview=$('#preview')
  $('input').onchange=async e=>{
  const file=e.target.files[0];if(!file)return
  preview.textContent='Checking saved posts…'
  e.target.disabled=true
  try{
+ if(i&&!file.size){preview.textContent='Open the saved folder and choose saved_posts.html or saved_posts.json inside. You can also choose the original ZIP.';return}
  const list=await readExport(file,i),seen=new Set((data?.posts||[]).map(p=>p.u?.split(/[?#]/)[0]))
  const fresh=list.filter(p=>{let k=p.u.split(/[?#]/)[0];if(seen.has(k))return false;seen.add(k);return true})
- if(!fresh.length){preview.textContent=list.length?'All these saves are already in Stash.':'No saved posts found. Try the extracted '+(i?'saved_posts.json':'TikTok data JSON')+' file.';return}
+ if(!fresh.length){preview.textContent=list.length?'All these saves are already in Stash.':'No saved posts found. Try the extracted '+(i?'saved_posts.html or saved_posts.json':'TikTok data JSON')+' file.';return}
  preview.innerHTML='<strong>'+fresh.length+' saved post'+(fresh.length===1?'':'s')+'</strong><small>'+fresh.slice(0,3).map(p=>esc(p.t)).join('<br>')+'</small><button class=primary>Import '+fresh.length+' into Stash</button>'
  preview.querySelector('button').onclick=async ev=>{
  ev.target.disabled=true
@@ -83,6 +107,6 @@ function platform(i){
  let old=data.posts;data.posts=fresh.concat(old)
  try{if(key)await save();home()}catch{data.posts=old;preview.textContent='Storage full. No new posts saved.'}
  }
- }catch{preview.textContent='Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{e.target.disabled=false}
+ }catch{preview.textContent=i?'Open the saved folder and choose the HTML or JSON file inside (under 100 MB). You can also try the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{e.target.disabled=false;e.target.value=''}
  }
 }

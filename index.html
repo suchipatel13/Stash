@@ -49,7 +49,7 @@ window.addEventListener('popstate',e=>e.state?.demo?beginDemo(false):showLanding
 function landing(){
  key=null;data=null
  panel.innerHTML=`<b>YOUR PERSONAL LIBRARY</b><h1>Save it. Find it.</h1><p>Bring your Instagram and TikTok saves together in one searchable place.</p>
- <a class="social ig" href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener" onclick="event.preventDefault();window.open(this.href,'_blank','noopener');platform(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>Connect Instagram</a>
+ <button class="social ig" onclick="platform(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>Import from Instagram</button>
  <button class="social" onclick="platform(0)"><svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>Import from TikTok</button>
  <small>Import a saved-post file or paste individual links. No automatic sync.</small>
  ${localStorage[id]?'<button onclick="login()">Unlock existing library</button>':''}
@@ -116,4 +116,4 @@ function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'A
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.tags=$('#tags').value.trim();p.c=c||classify(p.t)}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home(true)}
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
-</script><script src="import.js?v=4"></script>
+</script><script src="import.js?v=6"></script>
