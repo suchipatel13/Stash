@@ -22,8 +22,8 @@ function landing(){
  key=null;data=null
  panel.innerHTML=`<b>YOUR PERSONAL LIBRARY</b><h1>Save it. Find it.</h1><p>Bring your Instagram and TikTok saves together in one searchable place.</p>
  <a class="social ig" href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener" onclick="event.preventDefault();window.open(this.href,'_blank','noopener');platform(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>Connect Instagram</a>
- <a class="social" href="https://www.tiktok.com/setting/download-your-data" target="_blank" rel="noopener" onclick="event.preventDefault();window.open(this.href,'_blank','noopener');platform(0)"><svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>Connect TikTok</a>
- <small>Sign in on the platform, then return here to import your saved posts from a file. No automatic sync.</small>
+ <button class="social" onclick="platform(0)"><svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>Import from TikTok</button>
+ <small>Import a saved-post file or paste individual links. No automatic sync.</small>
  ${localStorage[id]?'<button onclick="login()">Unlock existing library</button>':''}
  <button class=link onclick="data={posts:[],sources:[]};connect()">Try the demo</button>`
 }
@@ -38,4 +38,4 @@ function classify(s){return cats[[/travel|flight|trip|hotel|vacation|itinerary/,
 function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'Add posts')+'</h2><button onclick="box.close()">Close</button></nav>'+(p?(p.u?'<p><a target=_blank rel=noopener href="'+esc(p.u)+'">Open on '+p.a+' ↗</a></p>':'<p>Sample post</p>'):'<label>One link per line, followed by a title<textarea placeholder="https://www.instagram.com/reel/… Pasta recipe"></textarea></label><small>Auto-sort uses keywords in titles and links. Add a title for better results.</small>')+(p?'<input aria-label="Title" value="'+esc(p.t)+'">':'')+'<select aria-label="Category"><option value="">Auto-sort</option>'+cats.map(c=>'<option '+(p?.c===c?'selected':'')+'>'+c+'</option>').join('')+'</select><button class=primary onclick="commit('+i+')">Save</button>'+(p?'<button onclick="data.posts.splice('+i+',1);box.close();home()">Remove from library</button>':'');box.showModal()}
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.c=c||classify(p.t)}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home()}
 landing()
-</script><script src="import.js"></script>
+</script><script src="import.js?v=2"></script>
