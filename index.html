@@ -10,7 +10,7 @@ article{max-width:1310px;padding:14px 5% 56px}.top{border-bottom:1px solid #dedf
 .grid{margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr))}.tile{border:1px solid #e0e3da;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;background:white}.art{display:grid;place-items:center;position:relative;height:144px;font-size:56px;padding-top:20px;background-image:linear-gradient(135deg,#ffffff66,transparent)}.platform{position:absolute;top:10px;left:10px;display:flex;align-items:center;background:#fffffff2;border-radius:22px;padding:4px 9px 4px 4px;gap:6px;font:bold 11px Arial}.platform i{width:19px;height:19px;border-radius:50%}.body{padding:16px 16px 6px;overflow-wrap:anywhere}.body b{font-size:11px;color:#54695b;text-transform:uppercase}.body h3{margin:6px 0;font:600 18px/1.25 Arial;letter-spacing:-.4px}.body small{margin:0}.actions{margin:auto 16px 0;display:flex;align-items:center;justify-content:space-between;font-size:13px}.actions button{font-size:13px;padding:10px 0;width:auto;color:#45594e}.empty{grid-column:1/-1;text-align:center;padding:30px}.empty button{display:block;width:auto;margin:12px auto}
 @media(max-width:940px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.tools{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.body{padding:10px}.body h3{font-size:16px}.art{height:114px;font-size:41px}.actions{margin:auto 10px 0;flex-wrap:wrap}.chips button{padding:8px 11px}.badge{font-size:9px}.title{gap:6px}.title h1{font-size:32px}article p{font-size:14px}.choice{padding:12px}.choice small{font-size:12px}}
-section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}</style>
+section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}.pwfield{position:relative}#secret{padding-right:80px}#reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;padding:10px;border:0;font-size:14px}#rules,#matchRule{font-size:14px;line-height:1.65;color:#536055}#matchRule{margin-bottom:12px}.met{color:#16663e;font-weight:bold}.wrong{color:#a12d23;font-weight:bold}</style>
 <main><aside><header>Stash</header>
 <svg viewBox="0 0 600 530" stroke="#182b22" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
 <defs><g id="spark" fill="#fffdf7"><path d="M0 -29 Q3 -3 22 0 Q3 3 0 29 Q-3 3 -22 0 Q-3 -3 0 -29Z"/></g></defs>
@@ -60,8 +60,50 @@ function options(){
  return apps.map((a,i)=>`<button class=choice onclick="platform(${i})"><i class="logo l${i}">${logos[i]}</i><span>Import from ${a}<small>Export instructions &amp; file upload</small></span>›</button>`).join('')+`<button class=choice onclick="pasteOwn()"><i class="logo chain">↗</i><span>Paste post links<small>Add individual TikToks or Instagram posts</small></span>›</button>`
 }
 function pasteOwn(){if(key){home();add()}else login(()=>{home();add()})}
-function login(next){let exists=!!localStorage[id];panel.innerHTML='<button class=backHome onclick="showLanding()">← Back to home</button><b>YOUR PERSONAL LIBRARY</b><h1>'+(exists?'Unlock your library':'Protect your saves')+'</h1><p>Keep your TikTok and Instagram saves in one searchable place.</p><form><label>'+(exists?'Password':'Create a local password')+'<input type=password required minlength=8 placeholder="At least 8 characters"></label><button class=primary>'+(exists?'Sign in':'Create my library')+' &nbsp; →</button></form><small>Encrypted on this browser only. Keep your password safe. Clearing site data removes your library.</small><button class=link onclick="beginDemo()">Try the demo</button>'
-$('form').onsubmit=async e=>{e.preventDefault();let raw=await crypto.subtle.importKey('raw',enc.encode($('input').value),'PBKDF2',false,['deriveKey']);key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode(location.origin+id),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(exists){try{let [iv,c]=JSON.parse(localStorage[id]);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(c))))}catch{return alert('Could not unlock this library. Check your password.')}if(!next)home()}else{data={posts:[],sources:[]};await save();if(!next)connect()}if(next)await next()}}
+function passwordChecks(value,repeat){
+ const cleaned=value.trim().toLowerCase()
+ return [Array.from(value).length>=15,!!cleaned&&!/^(.{1,5})\1+$/u.test(cleaned)&&!['123456789012345','1234567890123456','password12345678','password1234567','qwertyuiopasdfgh','abcdefghijklmnopqrstuvwxyz'].includes(cleaned),!!value&&value===repeat]
+}
+function login(next){
+ const exists=!!localStorage[id]
+ panel.innerHTML=`<button class=backHome onclick="showLanding()">← Back to home</button><b>YOUR PERSONAL LIBRARY</b>
+ <h1>${exists?'Unlock your library':'Protect your saves'}</h1>
+ <p>${exists?'Enter the password you created for this browser.':'Use a unique passphrase. Spaces, numbers and symbols are welcome.'}</p>
+ <form>
+ <label for=secret>${exists?'Password':'Create a local password'}</label>
+ <div class=pwfield><input id=secret type=password required autocomplete="${exists?'current':'new'}-password" ${exists?'':'aria-describedby="rules"'}><button type=button id=reveal>Show</button></div>
+ ${exists?'':`<div id=rules aria-live=polite>
+ <div id=lengthRule></div><div id=patternRule></div></div>
+ <label for=repeat>Confirm password</label><input type=password id=repeat autocomplete=new-password required aria-describedby=matchRule>
+ <div id=matchRule aria-live=polite></div>`}
+ <button class=primary type=submit>${exists?'Unlock library':'Create my library'} &nbsp; →</button>
+ </form><small>Saved only in this browser. Your password can’t be reset. Clearing site data removes your library.</small>`
+ const secret=$('#secret'),repeat=$('#repeat'),form=$('form')
+ $('#reveal').onclick=()=>{
+ const show=secret.type==='password'
+ for(const el of [secret,repeat])if(el)el.type=show?'text':'password'
+ $('#reveal').textContent=show?'Hide':'Show'
+ }
+ function validate(){
+ if(exists)return true
+ const checks=passwordChecks(secret.value,repeat.value)
+ const rules=['At least 15 characters','Avoid common or repeated patterns','Passwords match']
+ ;['#lengthRule','#patternRule','#matchRule'].forEach((sel,i)=>{
+ const el=$(sel),bad=i===2&&repeat.value&&!checks[i]
+ el.className=checks[i]?'met':bad?'wrong':''
+ el.textContent=checks[i]?'✓ '+rules[i]:bad?'× Passwords don’t match':'○ '+rules[i]
+ })
+ return checks.every(Boolean)
+ }
+ form.oninput=validate
+ validate()
+ form.onsubmit=async e=>{e.preventDefault()
+ if(!validate()){
+ const [length,pattern]=passwordChecks(secret.value,repeat.value)
+ ;(length&&pattern?repeat:secret).focus()
+ return
+ }
+let raw=await crypto.subtle.importKey('raw',enc.encode(secret.value),'PBKDF2',false,['deriveKey']);key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode(location.origin+id),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(exists){try{let [iv,c]=JSON.parse(localStorage[id]);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(c))))}catch{return alert('Could not unlock this library. Check your password.')}if(!next)home()}else{data={posts:[],sources:[]};await save();if(!next)connect()}if(next)await next()}}
 function connect(){
  page.hidden=true;page.innerHTML='';$('main').style.removeProperty('display')
  panel.innerHTML='<button class=backHome onclick="home()">← Back to library</button><h1>Add posts</h1><p>Import a file for multiple saves or paste links directly.</p>'+options()
