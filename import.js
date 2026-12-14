@@ -1,3 +1,31 @@
+function cleanText(raw){
+ return raw.replace(/<[^>]*>/g,' ').replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,(_,code)=>{
+ const n=code[0]==='#'?Number(code.slice(1).replace(/^x/i,'0x')):NaN
+ return Number.isInteger(n)&&n>=0&&n<=1114111?String.fromCodePoint(n):({amp:'&',quot:'"',apos:"'",lt:'<',gt:'>',nbsp:' '})[code.toLowerCase()]||' '
+ }).replace(/\s+/g,' ').trim()
+}
+function field(block,key){
+ return cleanText(block.match(new RegExp('>'+key+'\\s*</td>\\s*<td[^>]*>([\\s\\S]*?)</td>','i'))?.[1]||'')
+}
+const postId=p=>p.u?.split(/[?#]/)[0].replace(/\/$/,'')
+function mergeSaves(old,incoming){
+ const index=new Map(old.map((p,i)=>[postId(p),i])),updated=old.slice(),added=[]
+ let changes=0
+ for(const post of incoming){
+ const k=postId(post)
+ if(!index.has(k)){added.push(post);index.set(k,-1);continue}
+ const n=index.get(k)
+ if(n<0||!post.caption)continue
+ const previous=old[n]
+ const next={...previous,caption:post.caption,creator:post.creator}
+ if(!previous.edited){
+ if(!previous.t||/^Instagram · /.test(previous.t))next.t=post.t
+ if(previous.c==='Other')next.c=post.c
+ }
+ if(JSON.stringify(next)!==JSON.stringify(previous)){updated[n]=next;changes++}
+ }
+ return {posts:added.concat(updated),added:added.length,changes}
+}
 const savedName=/(?:^|\/)saved(?:[_ ](?:posts|reels|media|collections))?(?:[_ ]?\d+| \(\d+\))?\.(?:html?|json)$/i
 function parseExportText(text,i,name){
  if(!i||!text.trimStart().startsWith('<'))return extract(JSON.parse(text),i,name)
@@ -6,8 +34,12 @@ function parseExportText(text,i,name){
  const items=[]
  for(const match of text.matchAll(/<a\b[^>]*?\shref\s*=\s*["']([^"'<>]+)["'][^>]*>([^<]*)/gi)){
  const href=match[1].replace(/&amp;/gi,'&').split(/[?#]/)[0].replace(/\/$/,'')
- const label=match[2].trim()
- items.push({href,title:/^(?:https?:|saved post|view post|saved reel)/i.test(label)?'':label})
+ const end=text.indexOf('<a ',match.index+1)
+ const block=text.slice(match.index,end<0?undefined:end)
+ const caption=field(block,'Caption').slice(0,3000),creator=field(block,'Username').slice(0,80)
+ const short=caption.split(/\s+#|[!?\n]/)[0].trim()
+ const label=short.length>65?short.slice(0,65).replace(/\s+\S*$/,'')+'…':short||creator||match[2].trim()
+ items.push({href,caption,creator,title:/^(?:https?:|saved post|view post|saved reel)/i.test(label)?'':label})
  }
  return extract({saved_posts:items},1)
 }
@@ -20,7 +52,8 @@ function extract(json,i,file=''){
  let u=info.href||info.Link||info.link||row.string_list_data?.[0]?.href
  if(typeof u!=='string'||!(ig?/^https:\/\/(?:www\.)?instagram\.com\/(?:[^/]+\/)?(?:p|reels?|tv)\/[\w-]+\/?(?:[?#].*)?$/i:/^https:\/\/(?:(?:www\.|m\.)?tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|share\/video\/\d+|v\/\d+(?:\.html)?|t\/[\w-]+)|v[tm]\.tiktok\.com\/[\w-]+)\/?(?:[?#].*)?$/i).test(u))return
  const t=[row.title,row.Title,row.Description].find(v=>typeof v==='string'&&v.trim())?.slice(0,220)||apps[i]+' · '+u.split(/[?#]/)[0].split('/').filter(Boolean).pop()
- out.push({t,u,c:classify(t+' '+u),a:apps[i]})
+ const caption=typeof row.caption==='string'?row.caption:'',creator=typeof row.creator==='string'?row.creator:''
+ out.push({t,u,c:classify(caption?caption+' '+creator:t+' '+u),a:apps[i],caption,creator})
  }
  const allowed=ig?['savedsavedmedia','savedposts','savedmedia','savedreels']:['favoritevideos','favoritevideolist','favouritevideos','favouritevideolist']
  function walk(obj,depth=0){
@@ -92,20 +125,27 @@ function platform(i){
  e.target.disabled=true
  try{
  if(i&&!file.size){preview.textContent='Open the saved folder and choose saved_posts.html or saved_posts.json inside. You can also choose the original ZIP.';return}
- const list=await readExport(file,i),seen=new Set((data?.posts||[]).map(p=>p.u?.split(/[?#]/)[0]))
- const fresh=list.filter(p=>{let k=p.u.split(/[?#]/)[0];if(seen.has(k))return false;seen.add(k);return true})
- if(!fresh.length){preview.textContent=list.length?'All these saves are already in Stash.':'No saved posts found. Try the extracted '+(i?'saved_posts.html or saved_posts.json':'TikTok data JSON')+' file.';return}
- preview.innerHTML='<strong>'+fresh.length+' saved post'+(fresh.length===1?'':'s')+'</strong><small>'+fresh.slice(0,3).map(p=>esc(p.t)).join('<br>')+'</small><button class=primary>Import '+fresh.length+' into Stash</button>'
+ const list=await readExport(file,i)
+ if(!list.length){preview.textContent='No saved posts found. Choose the saved posts file.';return}
+ const counts={}
+ for(const post of list)counts[post.c]=(counts[post.c]||0)+1
+ const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
+ const report=data?mergeSaves(data.posts,list):null
+ if(report&&!report.added&&!report.changes){preview.textContent='All posts are up to date.';return}
+ preview.innerHTML='<strong>'+list.length+' saved posts found</strong><small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
  preview.querySelector('button').onclick=async ev=>{
  ev.target.disabled=true
- if(!data){login(async()=>{
- const existing=new Set(data.posts.map(p=>p.u?.split(/[?#]/)[0]))
- const unique=fresh.filter(p=>!existing.has(p.u.split(/[?#]/)[0]))
- const original=data.posts;data.posts=unique.concat(original)
- try{await save();home()}catch{data.posts=original;alert('Storage full. Import was not saved.');home()}
- });return}
- let old=data.posts;data.posts=fresh.concat(old)
- try{if(key)await save();home()}catch{data.posts=old;preview.textContent='Storage full. No new posts saved.'}
+ const apply=async()=>{
+ const result=mergeSaves(data.posts,list),old=data.posts
+ data.posts=result.posts
+ try{await save()}catch{data.posts=old;home();alert('Not enough storage. No changes saved.');return}
+ home()
+ const note=document.createElement('p')
+ note.setAttribute('role','status')
+ note.textContent=result.added+' added · '+result.changes+' updated · '+(list.length-result.added-result.changes)+' unchanged'
+ $('.tools').before(note)
+ }
+ if(!data)login(apply);else await apply()
  }
  }catch{preview.textContent=i?'Open the saved folder and choose the HTML or JSON file inside (under 100 MB). You can also try the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{e.target.disabled=false;e.target.value=''}
  }
