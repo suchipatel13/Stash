@@ -23,8 +23,8 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <ellipse cx="262" cy="343" rx="6" ry="14" fill="#182b22"/><ellipse cx="332" cy="343" rx="6" ry="14" fill="#182b22"/><path d="M264 373Q297 410 330 373" fill="none"/>
 <use href="#spark" x="488" y="383"/><use href="#spark" x="100" y="407"/>
 </svg></aside><section></section></main><article hidden></article><dialog></dialog>
-<script src="search.js?v=11"></script><script>
-const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Other'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#eee'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+<link rel="stylesheet" href="plans.css?v=12"><script src="plans.js?v=12"></script><script src="search.js?v=11"></script><script>
+const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
 async function save(){let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])}
 function beginDemo(push=true){
@@ -112,6 +112,7 @@ function connect(){
 }
 function finish(){
  data.posts=[
+ ...Plans.samples,
  [0,1,'Spicy vodka pasta','Penne · tomato · cream','🍝'],
  [1,0,'A weekend in Kyoto','Japan · 2-day itinerary','⛩️'],
  [0,2,'Cherry French tips','Short nails · red polish','🍒'],
@@ -185,7 +186,7 @@ function loadVisible(){
 function home(keep=false){
  if(key)save().catch(()=>alert('Storage full. Changes could not be saved.'))
  const last=keep?page.querySelector('input')?.value||'':'';if(!keep)filter=source='';$('main').style.display='none';panel.innerHTML='';page.hidden=false
- page.innerHTML=`<nav class=top><strong>Stash</strong>${key?'<button onclick="location.reload()">Lock library</button>':'<button onclick="exitDemo()">← Back to home</button>'}</nav>
+ page.innerHTML=`<nav class=top><strong>Stash</strong><button class=openPlans onclick="Plans.open()">Plans →</button>${key?'<button onclick="location.reload()">Lock library</button>':'<button onclick="exitDemo()">← Back to home</button>'}</nav>
  <nav class=title><h1>${key?'My saves':'Demo library'}</h1>${key?'<button class=primary onclick="connect()">＋ Add posts</button>':'<b class=badge>SAMPLE POSTS</b>'}</nav>
  ${key?'':'<p>Try a phrase below or search by ingredient, location or style. Demo edits reset when you leave.</p>'}
  ${key&&data.posts.some(p=>p.c==='Other'&&p.a==='Instagram'&&!p.caption)?'<button class=choice onclick="connect();platform(1)"><span>Organize Instagram saves<small>Choose saved_posts.html again to add titles and categories.</small>›</button>':''}
@@ -218,6 +219,7 @@ function thisFocus(){page.querySelector('[aria-pressed=true]').focus({preventScr
 function classify(text){
  const s=text.toLowerCase(),intro=s.slice(0,155)
  const rules=[
+ ['Fitness',/workout|weightlifting|dumbbell|glute workout|pilates|deadlift|strength training/],
  ['Nails',/nails?|manicure|french tips/],
  ['Weddings',/wedding|bride|bridal|groom|mehndi|haldi|shaadi|bridesmaid|marriage proposal|engagement|proposal ideas/],
  ['Skincare',/skin\b|skincare|spf\b|serum|acne|moistur|sunscreen/],
