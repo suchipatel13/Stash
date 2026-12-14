@@ -10,7 +10,8 @@ article{max-width:1310px;padding:14px 5% 56px}.top{border-bottom:1px solid #dedf
 .grid{margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr))}.tile{border:1px solid #e0e3da;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;background:white}.art{display:grid;place-items:center;position:relative;height:144px;font-size:56px;padding-top:20px;background-image:linear-gradient(135deg,#ffffff66,transparent)}.platform{position:absolute;top:10px;left:10px;display:flex;align-items:center;background:#fffffff2;border-radius:22px;padding:4px 9px 4px 4px;gap:6px;font:bold 11px Arial}.platform i{width:19px;height:19px;border-radius:50%}.body{padding:16px 16px 6px;overflow-wrap:anywhere}.body b{font-size:11px;color:#54695b;text-transform:uppercase}.body h3{margin:6px 0;font:600 18px/1.25 Arial;letter-spacing:-.4px}.body small{margin:0}.actions{margin:auto 16px 0;display:flex;align-items:center;justify-content:space-between;font-size:13px}.actions button{font-size:13px;padding:10px 0;width:auto;color:#45594e}.empty{grid-column:1/-1;text-align:center;padding:30px}.empty button{display:block;width:auto;margin:12px auto}
 @media(max-width:940px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.tools{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.body{padding:10px}.body h3{font-size:16px}.art{height:114px;font-size:41px}.actions{margin:auto 10px 0;flex-wrap:wrap}.chips button{padding:8px 11px}.badge{font-size:9px}.title{gap:6px}.title h1{font-size:32px}article p{font-size:14px}.choice{padding:12px}.choice small{font-size:12px}}
-section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}.pwfield{position:relative}#secret{padding-right:80px}#reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;padding:10px;border:0;font-size:14px}#rules,#matchRule{font-size:14px;line-height:1.65;color:#536055}#matchRule{margin-bottom:12px}.met{color:#16663e;font-weight:bold}.wrong{color:#a12d23;font-weight:bold}</style>
+section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}.pwfield{position:relative}#secret{padding-right:80px}#reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;padding:10px;border:0;font-size:14px}#rules,#matchRule{font-size:14px;line-height:1.65;color:#536055}#matchRule{margin-bottom:12px}.met{color:#16663e;font-weight:bold}.wrong{color:#a12d23;font-weight:bold} .mediaBar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#eff4eb;border-radius:14px;margin:14px 0}.mediaBar small{margin:3px 0 0}.mediaBar button{width:auto;flex-shrink:0;font-size:14px;padding:12px 16px;margin:0}.gallery{grid-template-columns:repeat(auto-fit,minmax(min(326px,100%),1fr));align-items:start}.gallery .tile{max-width:510px;width:100%;margin:auto;margin-top:0}.player{position:relative;aspect-ratio:9/16;background:#f4f2ea;display:grid;place-items:center}.player.square{aspect-ratio:4/5}.player iframe{position:absolute;inset:0;border:none;width:100%;height:100%;background:white}.byline{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:12px;color:#44584c}.byline i{width:22px;height:22px;border-radius:7px}.gallery h3{font-size:16px}.gallery .actions a{font-weight:bold}.gallery .actions{border-top:1px solid #eee}@media(max-width:650px){.mediaBar{display:block}.mediaBar button{margin-top:10px;width:100%}}
+</style>
 <main><aside><header>Stash</header>
 <svg viewBox="0 0 600 530" stroke="#182b22" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
 <defs><g id="spark" fill="#fffdf7"><path d="M0 -29 Q3 -3 22 0 Q3 3 0 29 Q-3 3 -22 0 Q-3 -3 0 -29Z"/></g></defs>
@@ -132,6 +133,50 @@ function finish(){
  ].map(([i,j,t,tags,icon])=>({a:apps[i],c:cats[j],t,tags,icon,demo:true}))
  home()
 }
+let showMedia=false,mediaObserver
+function playerURL(url){
+ if(!url)return ''
+ try{
+ const {hostname,path,pathname}=new URL(url)
+ if(/^(www\.)?instagram\.com$/.test(hostname)){
+ const m=pathname.match(/^\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)\/?$/)
+ if(m)return 'https://www.instagram.com/'+(m[1].startsWith('reel')?'reel':'p')+'/'+m[2]+'/embed/'
+ }
+ if(/(^|\.)tiktok\.com$/.test(hostname)){
+ const m=pathname.match(/\/(?:video\/|v\/)(\d+)(?:\.html|\/)?$/)
+ if(m)return 'https://www.tiktok.com/player/v1/'+m[1]+'?autoplay=0'
+ }
+ }catch{}
+ return ''
+}
+function setMedia(enabled){
+ showMedia=enabled
+ draw()
+}
+function renderMedia(post){
+ const url=playerURL(post.u)
+ if(!showMedia||!url)return ''
+ return `<div class="player ${url.includes('/p/')?'square':''}" data-player="${url}"><small>Loading ${post.a}…</small></div>`
+}
+function loadVisible(){
+ mediaObserver?.disconnect()
+ if(!showMedia)return
+ mediaObserver=new IntersectionObserver(entries=>{
+ for(const item of entries){
+ const slot=item.target
+ if(!slot.isConnected||!item.isIntersecting||slot.querySelector('iframe'))continue
+ const iframe=document.createElement('iframe')
+ iframe.title=slot.closest('.tile').querySelector('h3').textContent
+ iframe.allow='fullscreen; picture-in-picture; encrypted-media'
+ iframe.allowFullscreen=true
+ iframe.referrerPolicy='no-referrer'
+ iframe.src=slot.dataset.player
+ slot.replaceChildren(iframe)
+ mediaObserver.unobserve(slot)
+ }
+ },{rootMargin:'200px 0px'})
+ document.querySelectorAll('[data-player]').forEach(el=>mediaObserver.observe(el))
+}
 function home(keep=false){
  if(key)save().catch(()=>alert('Storage full. Changes could not be saved.'))
  const last=keep?page.querySelector('input')?.value||'':'';if(!keep)filter=source='';$('main').style.display='none';panel.innerHTML='';page.hidden=false
@@ -140,7 +185,7 @@ function home(keep=false){
  ${key?'':'<p>Try searching for “chicken” or choose a category. Edits reset when you leave.</p>'}
  ${key&&data.posts.some(p=>p.c==='Other'&&p.a==='Instagram'&&!p.caption)?'<button class=choice onclick="connect();platform(1)"><span>Organize Instagram saves<small>Choose saved_posts.html again to add titles and categories.</small>›</button>':''}
  <div class=tools><div class=search><input type=search aria-label="Search saved posts" oninput="draw()"></div><select aria-label="Filter by platform" onchange="source=this.value;draw()"><option value="">All platforms</option><option>TikTok</option><option>Instagram</option></select></div>
- <div class=chips></div><div class=count role=status></div><div class=grid></div>`
+ <div class=chips></div><div class=count role=status></div><div id=mediaTools></div><div class=grid></div>`
  page.querySelector('input').value=last;page.querySelector('select').value=source;draw();if(!keep)window.scrollTo(0,0)
 }
 function draw(){
@@ -150,8 +195,12 @@ function draw(){
  const visible=list.filter(p=>!filter||filter===p.c)
  $('.chips').innerHTML=['',...cats].map(c=>{const n=list.filter(p=>!c||p.c===c).length;return c&&!n&&c!==filter?'':`<button aria-pressed="${filter===c}" class="${filter===c?'on':''}" onclick="filter=this.dataset.c;draw();thisFocus()" data-c="${c}">${c||'All'} <span>${n}</span></button>`}).join('')
  $('.count').textContent=visible.length+' '+(visible.length===1?'post':'posts')+(filter?' in '+filter:'')+(source?' from '+source:'')
+ const hasMedia=key&&data.posts.some(p=>playerURL(p.u))
+ $('#mediaTools').innerHTML=hasMedia?`<div class=mediaBar><div><strong>${showMedia?'Video previews on':'See the original posts'}</strong><small>${showMedia?'If a post doesn’t load, use Open post below it.':'Previews load directly from Instagram or TikTok. They can see which posts you view.'}</small></div><button class=primary onclick="setMedia(!showMedia)">${showMedia?'Hide previews':'Show video previews'}</button></div>`:''
+ $('.grid').classList.toggle('gallery',!!hasMedia&&showMedia)
  $('.grid').innerHTML=visible.map(({i,a,t,c,tags,icon,u,creator})=>{let j=cats.indexOf(c),k=apps.indexOf(a)
- return `<div class=tile><div class=art style="background:${colors[j]}"><div class=platform><i class="logo l${k}">${logos[k]}</i>${a}</div><div aria-hidden=true>${icon||icons[j]}</div></div><div class=body><b>${c}</b><h3>${esc(t)}</h3>${creator?'<small>@'+esc(creator)+'</small>':''}${tags?'<small>'+esc(tags)+'</small>':''}</div><div class=actions>${u?'<a target=_blank rel=noopener href="'+esc(u)+'">Open post ↗</a>':''}<button onclick="add(${i})">${u?'Edit details':'Edit sample'}</button></div></div>`}).join('')||`<div class=empty>${data.posts.length?'No matching posts.<button onclick="home()">Clear all filters</button>':'No posts yet. Use Add posts to start your library.'}</div>`
+ return `<div class=tile>${u?renderMedia(data.posts[i]):`<div class=art style="background:${colors[j]}"><div class=platform><i class="logo l${k}">${logos[k]}</i>${a}</div><div aria-hidden=true>${icon||icons[j]}</div></div>`}<div class=body>${u?`<div class=byline><i class="logo l${k}">${logos[k]}</i>${a} ${creator?'· @'+esc(creator):''}</div>`:''}<b>${c}</b><h3>${esc(t)}</h3>${tags?'<small>'+esc(tags)+'</small>':''}</div><div class=actions>${u?'<a target=_blank rel=noopener href="'+esc(u)+'">Open post ↗</a>':''}<button onclick="add(${i})">${u?'Edit details':'Edit sample'}</button></div></div>`}).join('')||`<div class=empty>${data.posts.length?'No matching posts.<button onclick="home()">Clear all filters</button>':'No posts yet. Use Add posts to start your library.'}</div>`
+ loadVisible()
 }
 function thisFocus(){page.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
 function classify(text){
