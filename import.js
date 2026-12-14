@@ -1,3 +1,32 @@
+function savedPath(path){
+ const parts=path.split('/')
+ return savedName.test(path)&&!parts.includes('__MACOSX')&&(parts.length===1||/^saved$/i.test(parts.at(-2)))
+}
+async function scanFolder(root){
+ const found=[]
+ async function walk(dir,depth){
+ if(depth>12)return
+ const reader=dir.createReader(),items=[]
+ for(;;){
+ const batch=await new Promise((ok,no)=>reader.readEntries(ok,no))
+ if(!batch.length)break
+ items.push(...batch)
+ }
+ const folders=items.filter(e=>e.isDirectory&&!e.name.startsWith('.')&&e.name!=='__MACOSX')
+ const preferred=folders.filter(e=>/^(your_instagram_activity|saved)$/i.test(e.name))
+ if(!depth||/^saved$/i.test(dir.name)){
+ for(const entry of items)if(entry.isFile&&savedName.test(entry.name))found.push(await new Promise((ok,no)=>entry.file(ok,no)))
+ }
+ if(!/^saved$/i.test(dir.name))for(const child of preferred.length?preferred:folders)await walk(child,depth+1)
+ }
+ await walk(root,0)
+ return found
+}
+function droppedFiles(dt){
+ const entries=Array.from(dt.items||[],item=>item.webkitGetAsEntry?.()).filter(Boolean)
+ if(entries.some(e=>e.isDirectory))return Promise.all(entries.map(e=>e.isDirectory?scanFolder(e):new Promise((ok,no)=>e.file(f=>ok([f]),no)))).then(groups=>groups.flat())
+ return Array.from(dt.files)
+}
 function cleanText(raw){
  return raw.replace(/<[^>]*>/g,' ').replace(/&(#x[0-9a-f]+|#\d+|amp|quot|apos|lt|gt|nbsp);/gi,(_,code)=>{
  const n=code[0]==='#'?Number(code.slice(1).replace(/^x/i,'0x')):NaN
@@ -83,7 +112,7 @@ async function readExport(file,i){
  for(let p=0;p<dir.byteLength;){
  const n=j=>dir.getUint16(p+j,true),l=j=>dir.getUint32(p+j,true)
  const path=decode(new Uint8Array(dir.buffer,p+46,n(28)))
- if((i?savedName:/(^|\/)(?:user_data_tiktok[^/]*|tiktok[_ ]data|activity|your[_ ]activity|favou?rite[_ ]videos)\.json$/i).test(path)){
+ if(i?savedPath(path):/(^|\/)(?:user_data_tiktok[^/]*|tiktok[_ ]data|activity|your[_ ]activity|favou?rite[_ ]videos)\.json$/i.test(path)){
  if((size+=l(24))>limit||l(20)>limit||![0,8].includes(n(10)))throw Error()
  const pos=l(42),h=new DataView(await file.slice(pos,pos+30).arrayBuffer()),start=pos+30+h.getUint16(26,true)+h.getUint16(28,true)
  const chunk=file.slice(start,start+l(20))
@@ -108,25 +137,50 @@ function platform(i){
  step.insertAdjacentHTML('beforebegin','<button class=primary id=pasteLinks>Paste TikTok links instead</button><small>In TikTok, tap Share → Copy link on a video.</small>')
  $('#pasteLinks').onclick=()=>{const openLinks=()=>{home();add()};if(data)openLinks();else login(openLinks)}
  }
+ const preview=$('#preview'),picker=panel.querySelector('input[type=file]')
+ let busy=false
+ picker.onchange=()=>processFiles(Array.from(picker.files))
  if(i){
- const input=panel.querySelector('input')
- input.accept='.zip,.html,.htm,.json'
  const link=panel.querySelector('a.external')
- link.previousElementSibling.textContent='Choose your original ZIP, or open the saved folder and select the file inside.'
- link.nextElementSibling.innerHTML='<strong>your_instagram_activity → saved</strong><br>Choose saved_posts.html or saved_posts.json.'
+ link.previousElementSibling.textContent='Drop your Instagram export here. Stash finds your saved posts automatically.'
+ link.nextElementSibling.remove()
  link.textContent='Request a new export on Instagram ↗'
  link.style.cssText='background:none;color:inherit;text-decoration:underline;font-size:14px'
  panel.append(link)
+ picker.accept='.zip,.html,.htm,.json'
+ picker.hidden=true
+ picker.nextElementSibling.textContent='Only saved posts are imported. Your files stay in this browser.'
+ picker.insertAdjacentHTML('beforebegin',`<div id=dropArea>
+ <svg aria-hidden="true" width="52" height="48" viewBox="0 0 52 48" fill="none" stroke="#193b2e" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"><path fill="#ffda70" d="M4 36V10Q4 6 8 6H19L25 12H44Q48 12 48 16V36Q48 40 44 40H8Q4 40 4 36Z"/><path d="M26 33V19M19 26L26 19L33 26"/></svg>
+ <strong>Drag & drop a ZIP or folder</strong>
+ <small>Saved posts in HTML or JSON work too.</small>
+ <div><button type=button class=primary id=fileButton>Choose file</button><button type=button id=folderButton>Choose folder</button></div></div><input type=file hidden webkitdirectory multiple id=folderPicker>`)
+ const area=$('#dropArea'),folder=$('#folderPicker')
+ $('#fileButton').onclick=()=>picker.click()
+ $('#folderButton').onclick=()=>folder.click()
+ if(!('webkitdirectory' in folder))$('#folderButton').hidden=true
+ folder.onchange=()=>{processFiles(Array.from(folder.files).filter(f=>savedPath(f.webkitRelativePath)));folder.value=''}
+ area.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';area.classList.add('hover')}
+ area.ondragleave=e=>{if(!area.contains(e.relatedTarget))area.classList.remove('hover')}
+ area.ondrop=e=>{e.preventDefault();area.classList.remove('hover');if(!busy)processFiles(droppedFiles(e.dataTransfer))}
  }
- const preview=$('#preview')
- $('input').onchange=async e=>{
- const file=e.target.files[0];if(!file)return
- preview.textContent='Checking saved posts…'
- e.target.disabled=true
+ async function processFiles(input){
+ if(busy)return
+ busy=true
+ preview.textContent='Looking for saved posts…'
+ panel.querySelectorAll('#dropArea button,input').forEach(el=>el.disabled=true)
  try{
- if(i&&!file.size){preview.textContent='Open the saved folder and choose saved_posts.html or saved_posts.json inside. You can also choose the original ZIP.';return}
- const list=await readExport(file,i)
- if(!list.length){preview.textContent='No saved posts found. Choose the saved posts file.';return}
+ const files=(await input).filter(f=>!i||savedName.test(f.name)||/\.zip$/i.test(f.name))
+ const records=new Map()
+ for(const file of files){
+ for(const post of await readExport(file,i)){
+ const k=postId(post)
+ if(!records.has(k)||post.caption)records.set(k,post)
+ }
+ }
+ if(!preview.isConnected)return
+ const list=Array.from(records.values())
+ if(!list.length){preview.textContent=i?'No saves found. Choose the original Instagram ZIP or the extracted export folder containing Saved.':'No favorites found. Choose your TikTok JSON or ZIP.';return}
  const counts={}
  for(const post of list)counts[post.c]=(counts[post.c]||0)+1
  const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
@@ -147,6 +201,6 @@ function platform(i){
  }
  if(!data)login(apply);else await apply()
  }
- }catch{preview.textContent=i?'Open the saved folder and choose the HTML or JSON file inside (under 100 MB). You can also try the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{e.target.disabled=false;e.target.value=''}
+ }catch{preview.textContent=i?'Could not read this export. Try Choose folder with the extracted Instagram folder, or select the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{busy=false;picker.value='';panel.querySelectorAll('#dropArea button,input[type=file]').forEach(el=>el.disabled=false)}
  }
 }
