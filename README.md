@@ -1,0 +1,39 @@
+# Stash
+
+[Try the public demo](https://stash-saves-73kj.localpesto1.chatgpt.site)
+
+Remember the pasta recipe but forget where you saved it? Stash puts Instagram saves and TikTok favorites in one searchable library.
+
+## Try it in 30 seconds
+
+1. Choose **Try the demo**, select both apps, and open your library.
+2. Search for **pasta**, then clear the search and filter by **Travel**.
+3. Open a card to change its title or category. Demo changes disappear when you refresh.
+
+## Import your saves
+
+Choose Instagram or TikTok to open the platform’s export settings. Request JSON, then return to Stash and select the ZIP or extracted JSON. Review the count and sample titles before importing. You can also paste links with descriptive titles from **Add posts**.
+
+Stash reads supported saved-post and favorite-video records locally. It skips duplicate links and uses title and URL keywords to suggest categories. Exports sometimes contain only IDs or creator names. Edit these entries to make them easier to find.
+
+## Privacy and limitations
+
+- The connection buttons open export settings. There is no OAuth connection or background sync.
+- Stash stores links and available labels, not video files. Removed or private posts may be inaccessible.
+- The personal library uses browser storage encrypted with AES-GCM and a password-derived key. Keep your password and original export. Clearing browser data removes your library and there is no password recovery.
+- Import support has been tested with synthetic files. Platform export formats vary. Never commit actual account exports to GitHub.
+
+## Run locally
+
+Use Python 3 from the repository root.
+
+```sh
+python3 -m http.server 8000 --bind 127.0.0.1
+```
+
+Open [localhost:8000](http://localhost:8000). No dependencies or API keys are required. Use HTTPS for hosted deployments so browser encryption is available.
+
+## Code
+
+- **index.html** contains the responsive interface, local encryption, search, and category matching.
+- **import.js** reads supported ZIP and JSON files and previews saved links before import.
