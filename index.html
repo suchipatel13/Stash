@@ -11,7 +11,7 @@ article{max-width:1310px;padding:14px 5% 56px}.top{border-bottom:1px solid #dedf
 @media(max-width:940px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.tools{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.body{padding:10px}.body h3{font-size:16px}.art{height:114px;font-size:41px}.actions{margin:auto 10px 0;flex-wrap:wrap}.chips button{padding:8px 11px}.badge{font-size:9px}.title{gap:6px}.title h1{font-size:32px}article p{font-size:14px}.choice{padding:12px}.choice small{font-size:12px}}
 section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}.pwfield{position:relative}#secret{padding-right:80px}#reveal{position:absolute;right:6px;top:50%;transform:translateY(-50%);width:auto;padding:10px;border:0;font-size:14px}#rules,#matchRule{font-size:14px;line-height:1.65;color:#536055}#matchRule{margin-bottom:12px}.met{color:#16663e;font-weight:bold}.wrong{color:#a12d23;font-weight:bold} .mediaBar{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 18px;background:#eff4eb;border-radius:14px;margin:14px 0}.mediaBar small{margin:3px 0 0}.mediaBar button{width:auto;flex-shrink:0;font-size:14px;padding:12px 16px;margin:0}.gallery{grid-template-columns:repeat(auto-fit,minmax(min(326px,100%),1fr));align-items:start}.gallery .tile{max-width:510px;width:100%;margin:auto;margin-top:0}.player{position:relative;aspect-ratio:9/16;background:#f4f2ea;display:grid;place-items:center}.player.square{aspect-ratio:4/5}.player iframe{position:absolute;inset:0;border:none;width:100%;height:100%;background:white}.byline{display:flex;align-items:center;gap:7px;font-size:13px;margin-bottom:12px;color:#44584c}.byline i{width:22px;height:22px;border-radius:7px}.gallery h3{font-size:16px}.gallery .actions a{font-weight:bold}.gallery .actions{border-top:1px solid #eee}@media(max-width:650px){.mediaBar{display:block}.mediaBar button{margin-top:10px;width:100%}}
-#dropArea{border:2px dashed #8aa59a;border-radius:20px;padding:24px 14px;text-align:center;background:#f3f8ef;transition:background .15s}#dropArea.hover{background:#fff1bc;border-color:#193b2e}#dropArea svg{width:52px;display:block;margin:0 auto 12px}#dropArea strong{font-size:19px}#dropArea small{margin:6px 0 14px}#dropArea div{display:flex;gap:8px;justify-content:center}#dropArea button{padding:13px 10px;font-size:14px;margin:0;width:auto;flex:1}#preview:not(:empty){padding:16px;background:white;border:1px solid #ddd;border-radius:16px}#preview small{margin:8px 0}</style>
+#dropArea{border:2px dashed #8aa59a;border-radius:20px;padding:24px 14px;text-align:center;background:#f3f8ef;transition:background .15s}#dropArea.hover{background:#fff1bc;border-color:#193b2e}#dropArea svg{width:52px;display:block;margin:0 auto 12px}#dropArea strong{font-size:19px}#dropArea small{margin:6px 0 14px}#dropArea div{display:flex;gap:8px;justify-content:center}#dropArea button{padding:13px 10px;font-size:14px;margin:0;width:auto;flex:1}#preview:not(:empty){padding:16px;background:white;border:1px solid #ddd;border-radius:16px}#preview small{margin:8px 0}#suggestions:not([hidden]){display:flex;gap:7px;align-items:center;flex-wrap:wrap;margin:8px 0 19px;color:#52655c;font-size:13px}#suggestions button{width:auto;padding:7px 10px;margin:0;background:#eff3e9;border-color:transparent;font-size:13px;font-weight:500}.matchNote{font-size:13px;line-height:1.5;padding:8px 10px;color:#58441c;background:#fff2cd;border-radius:9px;margin:8px 0}details{font-size:14px;line-height:1.5;color:#45594e;white-space:pre-wrap}summary{cursor:pointer;text-decoration:underline}details[open]{max-height:230px;overflow:auto}details[open] summary{margin-bottom:8px}</style>
 <main><aside><header>Stash</header>
 <svg viewBox="0 0 600 530" stroke="#182b22" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
 <defs><g id="spark" fill="#fffdf7"><path d="M0 -29 Q3 -3 22 0 Q3 3 0 29 Q-3 3 -22 0 Q-3 -3 0 -29Z"/></g></defs>
@@ -23,7 +23,7 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <ellipse cx="262" cy="343" rx="6" ry="14" fill="#182b22"/><ellipse cx="332" cy="343" rx="6" ry="14" fill="#182b22"/><path d="M264 373Q297 410 330 373" fill="none"/>
 <use href="#spark" x="488" y="383"/><use href="#spark" x="100" y="407"/>
 </svg></aside><section></section></main><article hidden></article><dialog></dialog>
-<script>
+<script src="search.js?v=11"></script><script>
 const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Other'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#eee'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
 async function save(){let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])}
@@ -124,11 +124,16 @@ function finish(){
  [1,2,'Soft pink chrome nails','Manicure · almond shape','💅'],
  [0,4,'Study with flashcards','Memory · active recall','📚'],
  [1,5,'Remote design jobs','Portfolio · job search','🎨'],
- [1,1,'Garlic chicken pasta','High protein · 20 minutes','🧄'],
+ [1,1,'Garlic chicken pasta','Easy recipe · high protein · 20 minutes','🧄'],
  [0,3,'A guide to serums','Hydration · dry skin','🧴'],
  [1,0,'A day in San Francisco','California · walking tour','🌉'],
  [0,1,'Mango overnight oats','Breakfast · yogurt','🥭'],
  [1,1,'Spicy sesame noodles','Vegetarian · 15 minutes','🍜'],
+ [0,1,'Tonkotsu ramen','Fremont · Japanese restaurant','🍜'],
+ [1,1,'Cottage cheese brownies','Cocoa · chocolate · baking','🍫'],
+ [0,6,'Jasmine bridal braid','Indian wedding hairstyles · flowers','💐'],
+ [1,0,'Sunset walk by the bay','San Francisco · romantic date night','🌇'],
+ [0,0,'Forest waterfall loop','Hiking trail · redwoods','🌲'],
  [0,1,'Chocolate chip cookies','Dessert · baking','🍪']
  ].map(([i,j,t,tags,icon])=>({a:apps[i],c:cats[j],t,tags,icon,demo:true}))
  home()
@@ -182,24 +187,31 @@ function home(keep=false){
  const last=keep?page.querySelector('input')?.value||'':'';if(!keep)filter=source='';$('main').style.display='none';panel.innerHTML='';page.hidden=false
  page.innerHTML=`<nav class=top><strong>Stash</strong>${key?'<button onclick="location.reload()">Lock library</button>':'<button onclick="exitDemo()">← Back to home</button>'}</nav>
  <nav class=title><h1>${key?'My saves':'Demo library'}</h1>${key?'<button class=primary onclick="connect()">＋ Add posts</button>':'<b class=badge>SAMPLE POSTS</b>'}</nav>
- ${key?'':'<p>Try searching for “chicken” or choose a category. Edits reset when you leave.</p>'}
+ ${key?'':'<p>Try a phrase below or search by ingredient, location or style. Demo edits reset when you leave.</p>'}
  ${key&&data.posts.some(p=>p.c==='Other'&&p.a==='Instagram'&&!p.caption)?'<button class=choice onclick="connect();platform(1)"><span>Organize Instagram saves<small>Choose saved_posts.html again to add titles and categories.</small>›</button>':''}
  <div class=tools><div class=search><input type=search aria-label="Search saved posts" oninput="draw()"></div><select aria-label="Filter by platform" onchange="source=this.value;draw()"><option value="">All platforms</option><option>TikTok</option><option>Instagram</option></select></div>
+ <div id=suggestions><strong>Try</strong>${['Healthy desserts','Ramen in Fremont','Indian wedding hairstyles','Chicken recipes under 30 minutes','Hike with a waterfall'].map(q=>`<button onclick="tryQuery(this.textContent)">${q}</button>`).join('')}</div>
  <div class=chips></div><div class=count role=status></div><div id=mediaTools></div><div class=grid></div>`
  page.querySelector('input').value=last;page.querySelector('select').value=source;draw();if(!keep)window.scrollTo(0,0)
 }
+function tryQuery(q){const input=page.querySelector('input');input.value=q;draw();input.focus()}
 function draw(){
- const search=page.querySelector('input'),terms=search.value.toLowerCase().trim().split(/\s+/)
- search.placeholder=filter?'Search within '+filter+'…':'Search all saved posts…'
- const list=data.posts.map((p,i)=>({...p,i})).filter(p=>(!source||source===p.a)&&terms.every(w=>[p.a,p.t,p.tags,p.caption,p.creator,p.c,p.u].join(' ').toLowerCase().includes(w)))
+ const search=page.querySelector('input'),query=search.value.trim()
+ search.placeholder=filter?'Search within '+filter+'…':'Describe what you remember…'
+ const list=StashSearch.run(data.posts,query,source)
+ $('#suggestions').hidden=!!query||!!filter||!!source
  const visible=list.filter(p=>!filter||filter===p.c)
  $('.chips').innerHTML=['',...cats].map(c=>{const n=list.filter(p=>!c||p.c===c).length;return c&&!n&&c!==filter?'':`<button aria-pressed="${filter===c}" class="${filter===c?'on':''}" onclick="filter=this.dataset.c;draw();thisFocus()" data-c="${c}">${c||'All'} <span>${n}</span></button>`}).join('')
  $('.count').textContent=visible.length+' '+(visible.length===1?'post':'posts')+(filter?' in '+filter:'')+(source?' from '+source:'')
+ if(query&&visible.length){
+ const related=visible.filter(p=>p.related).length
+ $('.count').textContent=(visible.length-related)+' direct matches · '+related+' related results'+(filter?' in '+filter:'')+(source?' from '+source:'')
+ }
  const hasMedia=key&&data.posts.some(p=>playerURL(p.u))
  $('#mediaTools').innerHTML=hasMedia?`<div class=mediaBar><div><strong>${showMedia?'Video previews on':'See the original posts'}</strong><small>${showMedia?'If a post doesn’t load, use Open post below it.':'Previews load directly from Instagram or TikTok. They can see which posts you view.'}</small></div><button class=primary onclick="setMedia(!showMedia)">${showMedia?'Hide previews':'Show video previews'}</button></div>`:''
  $('.grid').classList.toggle('gallery',!!hasMedia&&showMedia)
- $('.grid').innerHTML=visible.map(({i,a,t,c,tags,icon,u,creator})=>{let j=cats.indexOf(c),k=apps.indexOf(a)
- return `<div class=tile>${u?renderMedia(data.posts[i]):`<div class=art style="background:${colors[j]}"><div class=platform><i class="logo l${k}">${logos[k]}</i>${a}</div><div aria-hidden=true>${icon||icons[j]}</div></div>`}<div class=body>${u?`<div class=byline><i class="logo l${k}">${logos[k]}</i>${a} ${creator?'· @'+esc(creator):''}</div>`:''}<b>${c}</b><h3>${esc(t)}</h3>${tags?'<small>'+esc(tags)+'</small>':''}</div><div class=actions>${u?'<a target=_blank rel=noopener href="'+esc(u)+'">Open post ↗</a>':''}<button onclick="add(${i})">${u?'Edit details':'Edit sample'}</button></div></div>`}).join('')||`<div class=empty>${data.posts.length?'No matching posts.<button onclick="home()">Clear all filters</button>':'No posts yet. Use Add posts to start your library.'}</div>`
+ $('.grid').innerHTML=visible.map(({i,a,t,c,tags,icon,u,creator,related,detail,caption})=>{let j=cats.indexOf(c),k=apps.indexOf(a)
+ return `<div class=tile>${u?renderMedia(data.posts[i]):`<div class=art style="background:${colors[j]}"><div class=platform><i class="logo l${k}">${logos[k]}</i>${a}</div><div aria-hidden=true>${icon||icons[j]}</div></div>`}<div class=body>${u?`<div class=byline><i class="logo l${k}">${logos[k]}</i>${a} ${creator?'· @'+esc(creator):''}</div>`:''}<b>${c}</b><h3>${esc(t)}</h3>${query&&detail?'<div class="matchNote">'+(related?'Related · ':'')+esc(detail)+'</div>':''}${query&&caption?'<details><summary>Read caption</summary>'+esc(caption)+'</details>':''}${tags?'<small>'+esc(tags)+'</small>':''}</div><div class=actions>${u?'<a target=_blank rel=noopener href="'+esc(u)+'">Open post ↗</a>':''}<button onclick="add(${i})">${u?'Edit details':'Edit sample'}</button></div></div>`}).join('')||`<div class=empty>${data.posts.length?'No matching posts.<button onclick="home()">Clear all filters</button>':'No posts yet. Use Add posts to start your library.'}</div>`
  loadVisible()
 }
 function thisFocus(){page.querySelector('[aria-pressed=true]').focus({preventScroll:true})}

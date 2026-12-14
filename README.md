@@ -6,7 +6,7 @@ Remember the pasta recipe but forget where you saved it? Stash puts Instagram sa
 
 ## Try it in 30 seconds
 
-1. Choose **Try the demo** to open 18 sample posts from both platforms.
+1. Choose **Try the demo** to open 23 sample posts from both platforms.
 2. Choose **Food**, then search for **chicken** to narrow the list to two recipes.
 3. Choose **Edit sample** to change a title, keywords or category. Demo changes disappear when you refresh.
 
@@ -37,3 +37,7 @@ Open [localhost:8000](http://localhost:8000). No dependencies or API keys are re
 
 - **index.html** contains the responsive interface, local encryption, search, and category matching.
 - **import.js** reads supported ZIP and JSON files and previews saved links before import.
+
+## Search
+
+Search by description, such as “healthy desserts” or “that hike with a waterfall”. The local search rules in search.js match caption text, titles, keywords, and creator names. Related matches are labeled when an ingredient, style, or activity suggests a connection. Time filters use written durations and flag missing totals. The app does not analyze video frames or audio.
