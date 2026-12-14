@@ -10,7 +10,7 @@ article{max-width:1310px;padding:14px 5% 56px}.top{border-bottom:1px solid #dedf
 .grid{margin-top:12px;grid-template-columns:repeat(4,minmax(0,1fr))}.tile{border:1px solid #e0e3da;border-radius:18px;overflow:hidden;display:flex;flex-direction:column;background:white}.art{display:grid;place-items:center;position:relative;height:144px;font-size:56px;padding-top:20px;background-image:linear-gradient(135deg,#ffffff66,transparent)}.platform{position:absolute;top:10px;left:10px;display:flex;align-items:center;background:#fffffff2;border-radius:22px;padding:4px 9px 4px 4px;gap:6px;font:bold 11px Arial}.platform i{width:19px;height:19px;border-radius:50%}.body{padding:16px 16px 6px;overflow-wrap:anywhere}.body b{font-size:11px;color:#54695b;text-transform:uppercase}.body h3{margin:6px 0;font:600 18px/1.25 Arial;letter-spacing:-.4px}.body small{margin:0}.actions{margin:auto 16px 0;display:flex;align-items:center;justify-content:space-between;font-size:13px}.actions button{font-size:13px;padding:10px 0;width:auto;color:#45594e}.empty{grid-column:1/-1;text-align:center;padding:30px}.empty button{display:block;width:auto;margin:12px auto}
 @media(max-width:940px){.grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.tools{grid-template-columns:1fr;gap:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.body{padding:10px}.body h3{font-size:16px}.art{height:114px;font-size:41px}.actions{margin:auto 10px 0;flex-wrap:wrap}.chips button{padding:8px 11px}.badge{font-size:9px}.title{gap:6px}.title h1{font-size:32px}article p{font-size:14px}.choice{padding:12px}.choice small{font-size:12px}}
-</style>
+section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clamp(40px,4vw,60px)}</style>
 <main><aside><header>Stash</header>
 <svg viewBox="0 0 600 530" stroke="#182b22" stroke-width="4" stroke-linejoin="round" stroke-linecap="round">
 <defs><g id="spark" fill="#fffdf7"><path d="M0 -29 Q3 -3 22 0 Q3 3 0 29 Q-3 3 -22 0 Q-3 -3 0 -29Z"/></g></defs>
@@ -48,11 +48,12 @@ function showLanding(){
 window.addEventListener('popstate',e=>e.state?.demo?beginDemo(false):showLanding())
 function landing(){
  key=null;data=null
- panel.innerHTML=`<b>YOUR PERSONAL LIBRARY</b><h1>Save it. Find it.</h1><p>Search your TikTok favorites and Instagram saves in one place.</p>
- ${localStorage[id]?'<button class=primary onclick="login()">Unlock my library →</button>':''}
- <button class="primary explore" onclick="beginDemo()">Try the demo <span>→</span></button>
- <small class=hint>Explore 18 sample posts. No sign-in needed.</small>
- <div class=divider>ADD YOUR OWN POSTS</div>${options()}`
+ panel.innerHTML=`<b>YOUR PERSONAL LIBRARY</b><h1>Save it. Find it.</h1><p>Bring your Instagram and TikTok saves together in one searchable place.</p>
+ <a class="social ig" href="https://accountscenter.instagram.com/info_and_permissions/dyi/" target="_blank" rel="noopener" onclick="event.preventDefault();window.open(this.href,'_blank','noopener');platform(1)"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>Connect Instagram</a>
+ <button class="social" onclick="platform(0)"><svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>Import from TikTok</button>
+ <small>Import a saved-post file or paste individual links. No automatic sync.</small>
+ ${localStorage[id]?'<button onclick="login()">Unlock existing library</button>':''}
+ <button class=link onclick="beginDemo()">Try the demo</button>`
 }
 const logos=['<svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>']
 function options(){
