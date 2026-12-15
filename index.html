@@ -26,7 +26,8 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <link rel="stylesheet" href="plans.css?v=12"><script src="plans.js?v=12"></script><script src="search.js?v=11"></script><script>
 const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
-async function save(){let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},key,enc.encode(JSON.stringify(data)));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])}
+let saveChain=Promise.resolve()
+function save(){const snapshot=JSON.stringify(data),secretKey=key;return saveChain=saveChain.catch(()=>{}).then(async()=>{let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},secretKey,enc.encode(snapshot));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])})}
 function beginDemo(push=true){
  if(push) history.pushState({demo:true},'','#demo')
  key=null
@@ -38,7 +39,7 @@ function exitDemo(){
  if(history.state?.demo)history.back()
  else showLanding()
 }
-function showLanding(){
+function showLanding(){window.Dashboard?.reset();
  if(box.open)box.close()
  page.hidden=true
  page.innerHTML=''
@@ -105,7 +106,7 @@ function login(next){
  return
  }
 let raw=await crypto.subtle.importKey('raw',enc.encode(secret.value),'PBKDF2',false,['deriveKey']);key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode(location.origin+id),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(exists){try{let [iv,c]=JSON.parse(localStorage[id]);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(c))))}catch{return alert('Could not unlock this library. Check your password.')}if(!next)home()}else{data={posts:[],sources:[]};await save();if(!next)connect()}if(next)await next()}}
-function connect(){
+function connect(){window.Dashboard?.leave();
  page.hidden=true;page.innerHTML='';$('main').style.removeProperty('display')
  panel.innerHTML='<button class=backHome onclick="home()">← Back to library</button><h1>Add posts</h1><p>Import a file for multiple saves or paste links directly.</p>'+options()
  window.scrollTo(0,0)
@@ -183,7 +184,7 @@ function loadVisible(){
  },{rootMargin:'200px 0px'})
  document.querySelectorAll('[data-player]').forEach(el=>mediaObserver.observe(el))
 }
-function home(keep=false){
+function home(keep=false){if(window.Dashboard&&window.ReactDOM)return Dashboard.start(keep);
  if(key)save().catch(()=>alert('Storage full. Changes could not be saved.'))
  const last=keep?page.querySelector('input')?.value||'':'';if(!keep)filter=source='';$('main').style.display='none';panel.innerHTML='';page.hidden=false
  page.innerHTML=`<nav class=top><strong>Stash</strong><button class=openPlans onclick="Plans.open()">Plans →</button>${key?'<button onclick="location.reload()">Lock library</button>':'<button onclick="exitDemo()">← Back to home</button>'}</nav>
@@ -241,3 +242,8 @@ function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p)
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
 </script><script src="import.js?v=10"></script>
+
+<link rel="stylesheet" href="dashboard.css?v=13">
+<script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
+<script defer src="dashboard.js?v=13"></script>
