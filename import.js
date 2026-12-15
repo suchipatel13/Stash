@@ -93,16 +93,42 @@ function ttPath(path){
 function ttRead(text,name,stats){
  const out=[]
  stats.files=(stats.files||0)+1
- function link(value,row={}){
+ stats.formats??=new Set()
+ function miss(value){
+ stats.skipped++
+ if(stats.formats.size>=4)return
+ const str=String(value)
+ const url=str.match(/(?:https?:\/\/)?(?:[\w-]+\.)*(tiktokv?\.com|musical\.ly)\/([^?\s#]*)/i)
+ const path=url?.[2].split('/').filter(Boolean).map(x=>/^\d+(?:\.html)?$/.test(x)?'{id}':/^(?:share|video|photo|v|embed|player|item|t|post|aweme|detail)$/i.test(x)?x:'…').join('/')
+ stats.formats.add(url?url[1]+'/'+path:typeof value==='object'?'Record fields: '+Object.keys(value||{}).slice(0,6).map(k=>/^(?:date|time|timestamp|link|url|video|id|post|share|item|favorite|aweme|title|description|caption|address|web|data|[_ -])+$/i.test(k)?k:'other').join(', '):/^\d+$/.test(str)?'Numeric value':'No readable TikTok URL')
+ }
+ function link(value,row={},allowId=false){
  if(typeof value!=='string')return false
- const m=value.trim().match(/^https?:\/\/(?:(?:www|m)\.)?tiktok\.com\/(?:@[^/?#\s]+\/(?:video|photo)\/|(?:share\/)?(?:video|photo|v)\/|embed\/(?:v2\/)?|player\/v1\/)(\d+)(?:\.html)?\/?(?:[?#].*)?$/i)
- const u=m?'https://www.tiktok.com/v/'+m[1]+'.html':value.trim()
+ let s=value.replace(/\\\//g,'/').replace(/&amp;/gi,'&').replace(/[\u200b-\u200f\ufeff]/g,'').trim()
+ if(/^(?:https?%3a|%68)/i.test(s))try{s=decodeURIComponent(s)}catch{}
+ let id=allowId&&/^\d{15,22}$/.test(s)?s:''
+ if(!id){
+ const raw=s.match(/(?:https?:)?\/\/[^\s<>"']+/i)?.[0]||s
+ let url
+ try{url=new URL(/^https?:/i.test(raw)?raw:'https://'+raw.replace(/^\/\//,''))}catch{return false}
+ if(!/^(?:[\w-]+\.)*(?:tiktokv?\.com|musical\.ly)$/i.test(url.hostname)||url.username||url.password)return false
+ let path
+ try{path=decodeURIComponent(url.pathname).replace(/\/{2,}/g,'/')}catch{return false}
+ id=path.match(/\/(?:videos?|photos?|posts?|v|item|aweme|embed(?:\/v2)?|player\/v1|detail)\/(\d+)(?:\.html)?(?:\/|$|[.,;)])/i)?.[1]
+ if(!id)for(const k of ['item_id','video_id','share_item_id','aweme_id','post_id','videoId','itemId']){
+ const v=url.searchParams.get(k)
+ if(/^\d{15,22}$/.test(v)){id=v;break}
+ }
+ if(!id&&!/^(?:www\.|vm\.|vt\.|m\.)?tiktok\.com$/i.test(url.hostname))return false
+ s='https://'+url.hostname+path
+ }
+ const u=id?'https://www.tiktok.com/v/'+id+'.html':s
  const found=extract({FavoriteVideos:[{Link:u,Title:row.Title||row.title||row.Description||row.Caption}]},0)
  if(!found.length)return false
  const post=found[0]
- if(m){
- post.u=/^https:\/\/(?:www\.)?tiktok\.com\/@/i.test(value)?value.split(/[?#]/)[0]:u
- if(post.t==='TikTok · '+m[1]+'.html')post.t='TikTok · '+m[1]
+ if(id){
+ if(/^https:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/(?:video|photo)\/\d+\/?$/i.test(s))post.u=s
+ if(post.t==='TikTok · '+id+'.html')post.t='TikTok · '+id
  }
  out.push(post)
  return true
@@ -110,17 +136,24 @@ function ttRead(text,name,stats){
  function read(v,depth=0){
  if(depth>20||v==null)return
  if(Array.isArray(v)){for(const r of v)read(r,depth+1);return}
- if(typeof v==='string'){if(!link(v))stats.skipped++;return}
- if(typeof v!=='object')return
- let found=false,nested=false
+ if(typeof v==='string'){if(!link(v,{},true))miss(v);return}
+ if(typeof v!=='object'){miss(v);return}
+ let candidate=v,nested=false
  for(const [k,x] of Object.entries(v)){
  const field=norm(k)
- if(/^(?:video|post|share|item|webvideo)?(?:link|url|href)$/.test(field))found=link(x,v)||found
- else if(ttSection(field)||/^(?:videos?|posts?|items?|list|data|links|videolist|entries|favorites|favourites|videolinklist)$/.test(field)){
- nested=true;read(x,depth+1)
+ if(ttSection(field)||/^(?:videos?|posts?|items?|list|data|links|videolist|entries|favorites|favourites|videolinklist)$/.test(field)&&typeof x==='object'){
+ nested=true;read(x,depth+1);continue
+ }
+ if(/like|history|message|comment|creator|profile|caption|description|title|music|sound|thumbnail|avatar|author/i.test(field))continue
+ if(typeof x==='object'&&x&&/link|url|address/.test(field)){nested=true;read(x,depth+1);continue}
+ if(typeof x!=='string')continue
+ const direct=/link|url|href|address|^(?:id|video|item|post|aweme)(?:id)?$/.test(field)
+ if(direct||/tiktokv?\.com\//i.test(x)){
+ candidate=x
+ if(link(x,v,direct))return
  }
  }
- if(!found&&!nested)stats.skipped++
+ if(!nested)miss(candidate)
  }
  function scan(v,depth=0){
  if(!v||typeof v!=='object'||depth>12)return
@@ -133,9 +166,17 @@ function ttRead(text,name,stats){
  const dedicated=ttSection(ttName(name))
  stats.sections??=0
  if(/\.txt$/i.test(name)){
- if(dedicated){stats.sections++;for(const url of text.match(/https?:\/\/[^\s<>"']+/gi)||[])if(!link(url))stats.skipped++}
+ if(dedicated){
+ stats.sections++
+ for(const line of text.split(/\r?\n/)){
+ const val=line.replace(/^\s*(?:video\s*id|item\s*id|post\s*id|(?:video\s*)?link|url)\s*[:：]\s*/i,'').trim()
+ if(/tiktokv?\.com|https?:|musical\.ly/i.test(val)||/^\d{15,22}$/.test(val)){
+ if(!link(val,{},true))miss(val)
+ }
+ }
+ }
  }else{
- const obj=JSON.parse(text.replace(/^\uFEFF/,''))
+ const obj=JSON.parse(text.replace(/^\uFEFF/,'').replace(/("(?:video|post|item|aweme)?[_ ]?id"\s*:\s*)(\d{15,22})(?=\s*[,}])/gi,'$1"$2"'))
  if(dedicated){stats.sections++;read(obj)}else scan(obj)
  }
  return out
@@ -274,8 +315,8 @@ function platform(i){
  }
  if(!preview.isConnected)return
  const list=Array.from(records.values())
- const details=stats.files+' files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'
- if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':details+'. '+(!stats.files?'No TikTok data files detected. Try the extracted folder or the main JSON file.':!stats.sections?'No favorite videos section found. Request a JSON export including your activity or select Favorite Videos.txt. Likes and watch history are excluded.':stats.skipped?'Favorites found, but some links could not be read. Try a JSON export or paste links.':'The favorites section is empty. Check for more export files.');return}
+ const details=stats.files+' files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'+(stats.formats?.size?' · Unread formats (IDs hidden): '+[...stats.formats].join(', '):'')
+ if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':details+'. '+(!stats.files?'No TikTok data files detected. Try the extracted folder or the main JSON file.':!stats.sections?'No favorite videos section found. Request a JSON export including your activity or select Favorite Videos.txt. Likes and watch history are excluded.':stats.skipped?'Favorites found. Share only the unread formats above for troubleshooting.':'The favorites section is empty. Check for more export files.');return}
  const counts={}
  for(const post of list)counts[post.c]=(counts[post.c]||0)+1
  const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
