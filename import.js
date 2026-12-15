@@ -2,7 +2,7 @@ function savedPath(path){
  const parts=path.split('/')
  return savedName.test(path)&&!parts.includes('__MACOSX')&&(parts.length===1||parts.slice(0,-1).some(x=>/^saved$|^your_instagram_activity$/i.test(x)))
 }
-async function scanFolder(root){
+async function scanFolder(root,i=1){
  const found=[]
  async function walk(dir,depth){
  if(depth>12)return
@@ -14,17 +14,17 @@ async function scanFolder(root){
  }
  const folders=items.filter(e=>e.isDirectory&&!e.name.startsWith('.')&&e.name!=='__MACOSX')
 
- if(!depth||/^(saved|your_instagram_activity)$/i.test(dir.name)||/\/saved\//i.test(dir.fullPath||'')){
- for(const entry of items)if(entry.isFile&&savedName.test(entry.name))found.push(await new Promise((ok,no)=>entry.file(ok,no)))
+ if(!i||!depth||/^(saved|your_instagram_activity)$/i.test(dir.name)||/\/saved\//i.test(dir.fullPath||'')){
+ for(const entry of items)if(entry.isFile&&(i?savedName.test(entry.name):ttPath(entry.name)))found.push(await new Promise((ok,no)=>entry.file(ok,no)))
  }
  for(const child of folders)await walk(child,depth+1)
  }
  await walk(root,0)
  return found
 }
-function droppedFiles(dt){
+function droppedFiles(dt,i=1){
  const entries=Array.from(dt.items||[],item=>item.webkitGetAsEntry?.()).filter(Boolean)
- if(entries.some(e=>e.isDirectory))return Promise.all(entries.map(e=>e.isDirectory?scanFolder(e):new Promise((ok,no)=>e.file(f=>ok([f]),no)))).then(groups=>groups.flat())
+ if(entries.some(e=>e.isDirectory))return Promise.all(entries.map(e=>e.isDirectory?scanFolder(e,i):new Promise((ok,no)=>e.file(f=>ok([f]),no)))).then(groups=>groups.flat())
  return Array.from(dt.files)
 }
 function cleanText(raw){
@@ -36,7 +36,7 @@ function cleanText(raw){
 function field(block,key){
  return cleanText(block.match(new RegExp('>'+key+'\\s*</td>\\s*<td[^>]*>([\\s\\S]*?)</td>','i'))?.[1]||'')
 }
-const postId=p=>p.u?.split(/[?#]/)[0].replace(/\/$/,'')
+const postId=p=>p.a==='TikTok'&&/\/(?:video|photo|v)\/(\d+)/.test(p.u)?'tt:'+p.u.match(/\/(?:video|photo|v)\/(\d+)/)[1]:p.u?.split(/[?#]/)[0].replace(/\/$/,'')
 function mergeSaves(old,incoming){
  const index=new Map(old.map((p,i)=>[postId(p),i])),updated=old.slice(),added=[]
  let changes=0
@@ -83,12 +83,69 @@ function instagramRows(json,name,stats){
  visit(json,Array.isArray(json)&&savedName.test(name))
  return extract({saved_posts:out},1)
 }
+const ttName=path=>norm(path.split('/').pop().replace(/\.(json|txt)$/i,''))
+const ttSection=k=>/^(?:favou?rite|saved|bookmarked)(?:videos?|posts?|items?)(?:list|history)?$/.test(k)
+function ttPath(path){
+ if(path.split('/').includes('__MACOSX')||path.split('/').pop().startsWith('.'))return false
+ const k=ttName(path)
+ return /\.(json|txt)$/i.test(path)&&(ttSection(k)||/\.json$/i.test(path)&&/^(?:userdata|tiktok|activity|youractivity|data|export)/.test(k))
+}
+function ttRead(text,name,stats){
+ const out=[]
+ stats.files=(stats.files||0)+1
+ function link(value,row={}){
+ if(typeof value!=='string')return false
+ const m=value.trim().match(/^https?:\/\/(?:(?:www|m)\.)?tiktok\.com\/(?:@[^/?#\s]+\/(?:video|photo)\/|(?:share\/)?(?:video|photo|v)\/|embed\/(?:v2\/)?|player\/v1\/)(\d+)(?:\.html)?\/?(?:[?#].*)?$/i)
+ const u=m?'https://www.tiktok.com/v/'+m[1]+'.html':value.trim()
+ const found=extract({FavoriteVideos:[{Link:u,Title:row.Title||row.title||row.Description||row.Caption}]},0)
+ if(!found.length)return false
+ const post=found[0]
+ if(m){
+ post.u=/^https:\/\/(?:www\.)?tiktok\.com\/@/i.test(value)?value.split(/[?#]/)[0]:u
+ if(post.t==='TikTok · '+m[1]+'.html')post.t='TikTok · '+m[1]
+ }
+ out.push(post)
+ return true
+ }
+ function read(v,depth=0){
+ if(depth>20||v==null)return
+ if(Array.isArray(v)){for(const r of v)read(r,depth+1);return}
+ if(typeof v==='string'){if(!link(v))stats.skipped++;return}
+ if(typeof v!=='object')return
+ let found=false,nested=false
+ for(const [k,x] of Object.entries(v)){
+ const field=norm(k)
+ if(/^(?:video|post|share|item|webvideo)?(?:link|url|href)$/.test(field))found=link(x,v)||found
+ else if(ttSection(field)||/^(?:videos?|posts?|items?|list|data|links|videolist|entries|favorites|favourites|videolinklist)$/.test(field)){
+ nested=true;read(x,depth+1)
+ }
+ }
+ if(!found&&!nested)stats.skipped++
+ }
+ function scan(v,depth=0){
+ if(!v||typeof v!=='object'||depth>12)return
+ for(const [k,x] of Object.entries(v)){
+ const field=norm(k)
+ if(ttSection(field)){stats.sections++;read(x)}
+ else if(/^(?:activity|youractivity|data|tiktok|userdata|userdatatiktok|yourdata|tiktokdata|favorites|favourites|saved|useractivity|activitydata|tiktokuseractivity)$/.test(field))scan(x,depth+1)
+ }
+ }
+ const dedicated=ttSection(ttName(name))
+ stats.sections??=0
+ if(/\.txt$/i.test(name)){
+ if(dedicated){stats.sections++;for(const url of text.match(/https?:\/\/[^\s<>"']+/gi)||[])if(!link(url))stats.skipped++}
+ }else{
+ const obj=JSON.parse(text.replace(/^\uFEFF/,''))
+ if(dedicated){stats.sections++;read(obj)}else scan(obj)
+ }
+ return out
+}
 function parseExportText(text,i,name,stats={skipped:0}){
  if(i){
  stats.files=(stats.files||0)+1
  if(!text.trimStart().startsWith('<'))return instagramRows(JSON.parse(text),name,stats)
  }
- if(!i||!text.trimStart().startsWith('<'))return extract(JSON.parse(text),i,name)
+ if(!i)return ttRead(text,name,stats)
  if(!savedName.test(name)&&name.toLowerCase()!=='saved')return []
  // Read only post anchors. Never render the archive or fetch its resources.
  const items=[]
@@ -127,7 +184,7 @@ function extract(json,i,file=''){
  else walk(json)
  return out
 }
-async function readExport(file,i,stats){
+async function readExport(file,i,stats={skipped:0}){
  const decode=b=>new TextDecoder().decode(b)
  const limit=100*1024*1024
  if(!/\.zip$/i.test(file.name)){
@@ -144,7 +201,7 @@ async function readExport(file,i,stats){
  for(let p=0;p<dir.byteLength;){
  const n=j=>dir.getUint16(p+j,true),l=j=>dir.getUint32(p+j,true)
  const path=decode(new Uint8Array(dir.buffer,p+46,n(28)))
- if(i?savedPath(path):/(^|\/)(?:user_data_tiktok[^/]*|tiktok[_ ]data|activity|your[_ ]activity|favou?rite[_ ]videos)\.json$/i.test(path)){
+ if(i?savedPath(path):ttPath(path)){
  if((size+=l(24))>limit||l(20)>limit||![0,8].includes(n(10)))throw Error()
  const pos=l(42),h=new DataView(await file.slice(pos,pos+30).arrayBuffer()),start=pos+30+h.getUint16(26,true)+h.getUint16(28,true)
  const chunk=file.slice(start,start+l(20))
@@ -165,8 +222,8 @@ function platform(i){
  link.previousElementSibling.innerHTML='In the <strong>TikTok mobile app</strong>, go to Profile → ☰ → Settings and privacy → Account → Download your data. Choose JSON and request your data.'
  link.remove()
  const step=panel.querySelectorAll('p')[1]
- step.textContent='Once TikTok prepares the file, download it and select the ZIP or JSON below.'
- step.insertAdjacentHTML('beforebegin','<button class=primary id=pasteLinks>Paste TikTok links instead</button><small>In TikTok, tap Share → Copy link on a video.</small>')
+ step.textContent='Include your favorite videos. Drop the export folder or select all ZIP parts together.'
+ panel.insertAdjacentHTML('beforeend','<button class=link id=pasteLinks>Paste TikTok links instead</button>')
  $('#pasteLinks').onclick=()=>{const openLinks=()=>{home();add()};if(data)openLinks();else login(openLinks)}
  }
  const preview=$('#preview'),picker=panel.querySelector('input[type=file]')
@@ -180,22 +237,25 @@ function platform(i){
  link.textContent='Request a new export on Instagram ↗'
  link.style.cssText='background:none;color:inherit;text-decoration:underline;font-size:14px'
  panel.append(link)
- picker.accept='.zip,.html,.htm,.json'
+ }
+ {
+ picker.multiple=true
+ picker.accept=i?'.zip,.html,.htm,.json':'.zip,.json,.txt'
  picker.hidden=true
  picker.nextElementSibling.textContent='Only saved posts are imported. Your files stay in this browser.'
  picker.insertAdjacentHTML('beforebegin',`<div id=dropArea>
  <svg aria-hidden="true" width="52" height="48" viewBox="0 0 52 48" fill="none" stroke="#193b2e" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"><path fill="#ffda70" d="M4 36V10Q4 6 8 6H19L25 12H44Q48 12 48 16V36Q48 40 44 40H8Q4 40 4 36Z"/><path d="M26 33V19M19 26L26 19L33 26"/></svg>
  <strong>Drag & drop a ZIP or folder</strong>
- <small>Saved posts in HTML or JSON work too.</small>
+ <small>${i?'Saved posts in HTML or JSON work too.':'TikTok JSON or Favorite Videos.txt also works.'}</small>
  <div><button type=button class=primary id=fileButton>Choose files</button><button type=button id=folderButton>Choose folder</button></div></div><input type=file hidden webkitdirectory multiple id=folderPicker>`)
  const area=$('#dropArea'),folder=$('#folderPicker')
  $('#fileButton').onclick=()=>picker.click()
  $('#folderButton').onclick=()=>folder.click()
  if(!('webkitdirectory' in folder))$('#folderButton').hidden=true
- folder.onchange=()=>{processFiles(Array.from(folder.files).filter(f=>savedPath(f.webkitRelativePath)));folder.value=''}
+ folder.onchange=()=>{processFiles(Array.from(folder.files).filter(f=>i?savedPath(f.webkitRelativePath):ttPath(f.webkitRelativePath)));folder.value=''}
  area.ondragover=e=>{e.preventDefault();e.dataTransfer.dropEffect='copy';area.classList.add('hover')}
  area.ondragleave=e=>{if(!area.contains(e.relatedTarget))area.classList.remove('hover')}
- area.ondrop=e=>{e.preventDefault();area.classList.remove('hover');if(!busy)processFiles(droppedFiles(e.dataTransfer))}
+ area.ondrop=e=>{e.preventDefault();area.classList.remove('hover');if(!busy)processFiles(droppedFiles(e.dataTransfer,i))}
  }
  async function processFiles(input){
  if(busy)return
@@ -203,7 +263,7 @@ function platform(i){
  preview.textContent='Looking for saved posts…'
  panel.querySelectorAll('#dropArea button,input').forEach(el=>el.disabled=true)
  try{
- const files=(await input).filter(f=>!i||savedName.test(f.name)||/\.zip$/i.test(f.name))
+ const files=(await input).filter(f=>(i?savedName.test(f.name):/\.(json|txt)$/i.test(f.name))||/\.zip$/i.test(f.name))
  const records=new Map(),stats={files:0,skipped:0,total:0}
  for(const file of files){
  for(const post of await readExport(file,i,stats)){
@@ -214,14 +274,14 @@ function platform(i){
  }
  if(!preview.isConnected)return
  const list=Array.from(records.values())
- const details=stats.files+' saved files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'
- if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':'No favorites found. Choose your TikTok JSON or ZIP.';return}
+ const details=stats.files+' files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'
+ if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':details+'. '+(!stats.files?'No TikTok data files detected. Try the extracted folder or the main JSON file.':!stats.sections?'No favorite videos section found. Request a JSON export including your activity or select Favorite Videos.txt. Likes and watch history are excluded.':stats.skipped?'Favorites found, but some links could not be read. Try a JSON export or paste links.':'The favorites section is empty. Check for more export files.');return}
  const counts={}
  for(const post of list)counts[post.c]=(counts[post.c]||0)+1
  const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
  const report=data?mergeSaves(data.posts,list):null
- if(report&&!report.added&&!report.changes){preview.textContent='All posts are up to date.';return}
- preview.innerHTML='<strong>'+list.length+' unique saved posts found</strong>'+(i?'<small>'+details+'</small><small>Missing posts? Check the export date range and include every ZIP part. Stash can only import links in these files.</small>':'')+'<small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
+ if(report&&!report.added&&!report.changes){preview.textContent=details+'. All posts are up to date.';return}
+ preview.innerHTML='<strong>'+list.length+' unique saved posts found</strong>'+(i?'<small>'+details+'</small><small>Missing posts? Check the export date range and include every ZIP part. Stash can only import links in these files.</small>':'<small>'+details+'</small><small>Only favorite videos and posts are included. Likes and watch history are excluded.</small>')+'<small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
  preview.querySelector('button').onclick=async ev=>{
  ev.target.disabled=true
  const apply=async()=>{
