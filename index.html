@@ -23,7 +23,7 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <ellipse cx="262" cy="343" rx="6" ry="14" fill="#182b22"/><ellipse cx="332" cy="343" rx="6" ry="14" fill="#182b22"/><path d="M264 373Q297 410 330 373" fill="none"/>
 <use href="#spark" x="488" y="383"/><use href="#spark" x="100" y="407"/>
 </svg></aside><section></section></main><article hidden></article><dialog></dialog>
-<link rel="stylesheet" href="plans.css?v=12"><script src="plans.js?v=14"></script><script src="search.js?v=11"></script><script>
+<link rel="stylesheet" href="plans.css?v=12"><script src="analytics.js?v=28"></script><script src="plans.js?v=14"></script><script src="search.js?v=11"></script><script>
 const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other','Gift Guides'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee','#ffe4ad'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
 let saveChain=Promise.resolve()
@@ -55,7 +55,11 @@ function landing(){
  <button class="social" onclick="platform(0)"><svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>Import from TikTok</button>
  <small>Import a saved-post file or paste individual links. No automatic sync.</small>
  ${localStorage[id]?'<button onclick="login()">Unlock existing library</button>':''}
- <button class=link onclick="beginDemo()">Try the demo</button>`
+ <button class=link onclick="beginDemo()">Try the demo</button>
+ <a href="./case-study.html" style="display:block;text-align:center;color:inherit;font-size:14px">Read the product case study</a>
+ ${Metrics.configured?'<label style="display:block;margin-top:20px;font-size:13px"><input style="width:auto" id="measurement" type="checkbox" '+(Metrics.enabled()?'checked':'')+'> Share usage statistics with PostHog</label><small>Optional. Includes a random browser ID and actions. Excludes search text, files and saved content. Change anytime in Settings.</small>':''}`
+ Metrics.send('landing_viewed')
+ if($('#measurement'))$('#measurement').onchange=e=>{Metrics.choice(e.target.checked);Metrics.send('landing_viewed')}
 }
 const logos=['<svg viewBox="0 0 24 24" fill="white"><path d="M14 2h4q0 5 5 5v4q-3 0-5-2v7a7 7 0 1 1-8-7v4a3 3 0 1 0 4 3Z"/></svg>','<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="2" y="2" width="20" height="20" rx="6"/><circle cx="12" cy="12" r="4.5"/><circle cx="18" cy="6" r=".5"/></svg>']
 function options(){
@@ -269,9 +273,10 @@ function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'A
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.edited=true;p.tags=$('#tags').value.trim();p.c=c||classify([p.t,p.tags,p.caption].join(" "))}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home(true)}
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
-</script><script src="import.js?v=26"></script>
+if(location.hash==='#demo')window.addEventListener('DOMContentLoaded',()=>{history.replaceState(null,'',location.pathname+location.search);beginDemo()},{once:true})
+</script><script src="import.js?v=28"></script>
 
 <link rel="stylesheet" href="dashboard.css?v=19">
 <script defer src="react.min.js"></script>
 <script defer src="react-dom.min.js"></script>
-<script defer src="tiktok.js?v=27"></script><script defer src="captions.js?v=27"></script><script defer src="dashboard.js?v=27"></script>
+<script defer src="tiktok.js?v=27"></script><script defer src="captions.js?v=27"></script><script defer src="dashboard.js?v=28"></script>

@@ -5,6 +5,7 @@ function leave(){root?.unmount();root=null;page.id='';mediaObserver?.disconnect(
 function reset(){leave();document.body.classList.remove('night');session=null;deleted=[];showMedia=false}
 function persist(){if(key)save().catch(()=>alert('Storage full. Changes could not be saved.'))}
 function start(keep){
+ Metrics.send('library_opened',{count:data.posts.length})
  if(session!==data){reset();session=data;route='Home'}
  if(keep)route='My Saves'
  TikSort.local(data.posts);leave();persist();$('main').style.display='none';panel.innerHTML='';page.hidden=false
@@ -85,9 +86,12 @@ function SortTik({posts,refresh,visible}){
  }
  if(active()){await save();set(library.captionBlocked?'':'Finished checking available links.')}
  }catch{if(active())set('Could not save progress. Check your browser storage before resuming.')}
- finally{if(data===library&&abort.current===ctrl){if(ctrl.signal.aborted)set('');run(false);refresh()}}
+ finally{if(data===library&&abort.current===ctrl){
+ const tt=library.posts.filter(x=>x.a==='TikTok')
+ Metrics.send('sorting_summary',{total:tt.length,checked:count,categorized:tt.filter(x=>x.c!=='Other').length,outcome:library.captionBlocked?'blocked':ctrl.signal.aborted?'paused':'finished'})
+ if(ctrl.signal.aborted)set('');run(false);refresh()}}
  }
- function assign(c){p.c=c;p.edited=true;persist();refresh()}
+ function assign(c){Metrics.send('category_changed',{count:1});p.c=c;p.edited=true;persist();refresh()}
  return div('sortTik',
  h('strong',null,running?'Sorting TikToks automatically':pending.length?pending.length+' TikTok saves in Other':'TikTok sorting complete'),
  h('p',null,(total-pending.length)+' categorized · '+fresh.length+' waiting for captions · '+(pending.length-fresh.length)+' need review'),
@@ -120,7 +124,7 @@ function App(){
  const change=()=>{persist();refresh()}
  const plans=(n=-1)=>{leave();Plans.open(n)}
  const clear=()=>{Q('');C('');P('All platforms');O('Recently added');F('');S(null)}
- function go(x){if(x==='Explore Map')return plans(1);route=x;clear();refresh();window.scrollTo(0,0)}
+ function go(x){Metrics.send('feature_used',{feature:x});if(x==='Explore Map')return plans(1);route=x;clear();refresh();window.scrollTo(0,0)}
  function create(collection){
  const name=prompt(collection?'Collection name':'Category name')?.trim()
  if(!name)return
@@ -133,7 +137,20 @@ function App(){
  deleted.push(items.map(p=>[posts.indexOf(p),p]));data.posts=posts.filter(p=>!items.includes(p));S(null);M(null);change()
  }
  function undo(){deleted.pop().sort((a,b)=>a[0]-b[0]).forEach(([i,p])=>posts.splice(i,0,p));clear();route='My Saves';change()}
+ const search=React.useRef(null)
+ function recordSearch(){
+ const current=search.current
+ if(!current||current.sent)return
+ current.sent=true
+ Metrics.send('search_performed',{search_id:current.id,count:rows.length})
+ }
  function view(p,lookup=false){
+ if(lookup&&q.trim()&&search.current&&!search.current.opened){
+ recordSearch()
+ search.current.opened=true
+ Metrics.send('search_result_opened',{search_id:search.current.id,elapsed_ms:Math.round(performance.now()-search.current.start)})
+ }
+ if(lookup)Metrics.send('feature_used',{feature:lookup===true?'open':'play'})
  p.seen=Date.now();change()
  if(!lookup||!key||!TikSort.eligible(p)||data.autoPaused)return
  if(TikSort.apply(p)){change();return}
@@ -146,6 +163,8 @@ function App(){
  const single=modal.length===1,p=modal[0]
  function submit(e){
  e.preventDefault();const f=new FormData(e.target)
+ const changed=modal.filter(x=>f.get('category')&&f.get('category')!==x.c).length
+ if(changed)Metrics.send('category_changed',{count:changed})
  for(const x of modal){
  if(single){x.t=f.get('title').trim()||x.t;x.note=f.get('note').trim();x.tags=f.get('tags').trim();x.edited=true}
  if(f.get('category')){x.c=f.get('category');x.edited=true}
@@ -174,6 +193,12 @@ function App(){
  if(order==='Oldest first')rows.sort((a,b)=>b.i-a.i)
  if(order==='Title')rows.sort((a,b)=>a.t.localeCompare(b.t))
  if(order==='Recently viewed'||route==='Recently viewed')rows.sort((a,b)=>(b.seen||0)-(a.seen||0))
+ React.useEffect(()=>{
+ if(!q.trim()){search.current=null;return}
+ const current=search.current={id:crypto.randomUUID(),start:performance.now()}
+ const timer=setTimeout(()=>{if(current===search.current)recordSearch()},800)
+ return ()=>clearTimeout(timer)
+ },[q])
  React.useEffect(()=>{loadVisible()})
  function play(p){
  const frame=document.createElement('iframe')
@@ -190,11 +215,11 @@ function App(){
  box.addEventListener('close',()=>frame.remove(),{once:true})
  box.showModal()
  frame.src=playerURL(p.u)
- view(p,true)
+ view(p,'play')
  }
  function card({i,detail}){
  const p=posts[i],j=cats.indexOf(p.c),selected=picked?.includes(p)
- function toggle(k,l,n){return btn(icon(n,p[k]),()=>{p[k]=!p[k];change()},'mark',{'aria-label':l+' '+displayTitle(p.t),title:l,'aria-pressed':!!p[k]})}
+ function toggle(k,l,n){return btn(icon(n,p[k]),()=>{p[k]=!p[k];if(p[k])Metrics.send('feature_used',{feature:k==='pin'?'bookmark':'favorite'});change()},'mark',{'aria-label':l+' '+displayTitle(p.t),title:l,'aria-pressed':!!p[k]})}
  const media=renderMedia(p)
  return h('div',{key:i,className:'tile '+(selected?'chosen':'')},
  media?h('div',{dangerouslySetInnerHTML:{__html:media}}):null,
@@ -219,7 +244,10 @@ function App(){
  !key&&btn('Test public TikTok caption',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Checking TikTok…';const result=await captionRequest('6718335390845095173');b.textContent=result.text?'Caption received · '+result.text.slice(0,70):result.stop||result.error;b.disabled=false}),
  h('h2',null,'Appearance'),btn(dark?'Switch to light mode':'Switch to dark mode',()=>{dark=!dark;localStorage.stashTheme=dark?'dark':'light';document.body.classList.toggle('night',dark);refresh()}),
  h('h2',null,'Imports & categories'),key?btn('Import saves or paste links',connect):btn('Exit demo to import your posts',exitDemo),btn('+ New category',()=>create(false)),
- h('h2',null,'Privacy & library'),h('p',null,key?'Your library is encrypted in this browser. Clearing site data removes it.':'Demo changes disappear when you leave.'),
+ h('h2',null,'Privacy & library'),
+ Metrics.configured&&h('label',null,h('input',{style:{width:'auto'},type:'checkbox',checked:Metrics.enabled(),onChange:e=>{Metrics.choice(e.target.checked);refresh()}}),' Share usage statistics with PostHog'),
+ Metrics.configured&&h('p',null,'Optional. Sends a random browser ID, actions, counts and timings. Excludes search text, files and saved content.'),
+ h('p',null,key?'Your library is encrypted in this browser. Clearing site data removes it.':'Demo changes disappear when you leave.'),
  key&&h('p',null,'Automatic sorting sends one TikTok video ID at a time to the Stash caption service. You can change this when unlocking your library.'),
  h('p',null,'Previews contact Instagram or TikTok. Maps send the selected place to Google.'),
  btn(showMedia?'Hide previews':'Enable platform previews',()=>{showMedia=!showMedia;refresh()}),btn('Clear viewing history',()=>{posts.forEach(p=>delete p.seen);change() },'',{disabled:!historyRows.length}),

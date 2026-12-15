@@ -308,6 +308,9 @@ function platform(i){
  async function processFiles(input){
  if(busy)return
  busy=true
+ const startedAt=performance.now(),attempt_id=crypto.randomUUID()
+ const track=(event,values={})=>Metrics.send(event,{attempt_id,source:i?'Instagram':'TikTok',elapsed_ms:Math.round(performance.now()-startedAt),...values})
+ track('import_started')
  preview.textContent='Looking for saved posts…'
  panel.querySelectorAll('#dropArea button,input').forEach(el=>el.disabled=true)
  try{
@@ -323,19 +326,21 @@ function platform(i){
  if(!preview.isConnected)return
  const list=Array.from(records.values())
  const details=stats.files+' files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'+(stats.formats?.size?' · Unread formats (IDs hidden): '+[...stats.formats].join(', '):'')
- if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':details+'. '+(!stats.files?'No TikTok data files detected. Try the extracted folder or the main JSON file.':!stats.sections?'No favorite videos section found. Request a JSON export including your activity or select Favorite Videos.txt. Likes and watch history are excluded.':stats.skipped?'Favorites found. Share only the unread formats above for troubleshooting.':'The favorites section is empty. Check for more export files.');return}
+ if(!list.length){track('import_failed',{outcome:'empty'});preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':details+'. '+(!stats.files?'No TikTok data files detected. Try the extracted folder or the main JSON file.':!stats.sections?'No favorite videos section found. Request a JSON export including your activity or select Favorite Videos.txt. Likes and watch history are excluded.':stats.skipped?'Favorites found. Share only the unread formats above for troubleshooting.':'The favorites section is empty. Check for more export files.');return}
  const counts={}
  for(const post of list)counts[post.c]=(counts[post.c]||0)+1
  const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
+ track('import_previewed',{count:list.length,duplicates:stats.total-list.length})
  const report=data?mergeSaves(data.posts,list):null
- if(report&&!report.added&&!report.changes){preview.textContent=details+'. All posts are up to date.';return}
+ if(report&&!report.added&&!report.changes){track('import_completed',{outcome:'unchanged',count:0});preview.textContent=details+'. All posts are up to date.';return}
  preview.innerHTML='<strong>'+list.length+' unique saved posts found</strong>'+(i?'<small>'+details+'</small><small>Missing posts? Check the export date range and include every ZIP part. Stash can only import links in these files.</small>':'<small>'+details+'</small><small>Only favorite videos and posts are included. Likes and watch history are excluded.</small>')+'<small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
  preview.querySelector('button').onclick=async ev=>{
  ev.target.disabled=true
  const apply=async()=>{
  const result=mergeSaves(data.posts,list),old=data.posts
  data.posts=result.posts
- try{await save()}catch{data.posts=old;home();alert('Not enough storage. No changes saved.');return}
+ try{await save()}catch{track('import_failed',{outcome:'storage'});data.posts=old;home();alert('Not enough storage. No changes saved.');return}
+ track('import_completed',{outcome:'saved',count:result.added})
  home(true)
  const note=document.createElement('p')
  note.setAttribute('role','status')
@@ -344,6 +349,6 @@ function platform(i){
  }
  if(!data)login(apply);else await apply()
  }
- }catch{preview.textContent=i?'Could not read this export. Try Choose folder with the extracted Instagram folder, or select the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{busy=false;picker.value='';panel.querySelectorAll('#dropArea button,input[type=file]').forEach(el=>el.disabled=false)}
+ }catch{track('import_failed',{outcome:'invalid'});preview.textContent=i?'Could not read this export. Try Choose folder with the extracted Instagram folder, or select the original ZIP.':'Unable to read this file. Try an extracted JSON export under 100 MB.'}finally{busy=false;picker.value='';panel.querySelectorAll('#dropArea button,input[type=file]').forEach(el=>el.disabled=false)}
  }
 }

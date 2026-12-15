@@ -1,0 +1,45 @@
+const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=require('node:fs')
+;(async()=>{
+ const b=await chromium.launch({executablePath:process.env.CHROMIUM||undefined})
+ try{
+ const p=await b.newPage({viewport:{width:375,height:812}}),events=[],errors=[]
+ p.setDefaultTimeout(5000)
+ p.on('pageerror',e=>errors.push(e.message))
+ const host='http://127.0.0.1:8181/'
+ await p.route('**/*',r=>{
+ const url=r.request().url()
+ if(url.startsWith(host+'analytics.js'))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('analytics.js','utf8').replace("token=''","token='phc_01234567890123456789012'")})
+ if(url.startsWith(host))return r.continue()
+ if(url.startsWith('https://us.i.posthog.com/')){events.push(JSON.parse(r.request().postData()));return r.fulfill({json:{status:1},headers:{'Access-Control-Allow-Origin':'*'}})}
+ return r.abort()
+ })
+ const click=name=>p.getByRole('button',{name,exact:true}).first().click()
+ await p.goto(host+'case-study.html')
+ for(const width of [375,1280]){await p.setViewportSize({width,height:850});assert(await p.evaluate(()=>document.documentElement.scrollWidth<=innerWidth))}
+ await p.getByText('Explore Stash').click();await click('My Saves')
+ assert.equal(events.length,0)
+ await click('Exit demo');await p.check('#measurement')
+ await click('Try the demo');await click('My Saves')
+ await p.getByRole('searchbox').fill('healthy desserts')
+ await p.getByRole('button',{name:/Favorite Cottage cheese/}).first().click()
+ await p.getByRole('button',{name:'Settings',exact:true}).click()
+ await p.getByLabel(/Share usage/).uncheck()
+ await click('Exit demo')
+ await click('Import from TikTok')
+ const upload=()=>p.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles({name:'private.json',mimeType:'application/json',buffer:Buffer.from('invalid')})
+ await upload();await p.getByText(/Unable to read/).waitFor()
+ assert(!events.some(e=>e.event==='import_started'))
+ await p.goto(host);await p.check('#measurement');await click('Import from TikTok');await upload();await p.getByText(/Unable to read/).waitFor()
+ await p.locator('input[type=file]:not([webkitdirectory])').first().setInputFiles({name:'private.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify({Activity:{'Favorite Videos':{FavoriteVideoList:[{Link:'https://www.tiktokv.com/share/video/7710000000000000000/',Caption:'private pasta recipe'}]}}}))})
+ await click('Import or update saves');await p.uncheck('#sortConsent')
+ for(const field of ['secret','repeat'])await p.fill('#'+field,'Secret88')
+ await p.locator('form button[type=submit]').click()
+ await p.getByRole('searchbox').fill('private pasta')
+ await p.getByText('Play',{exact:true}).first().click()
+ await p.getByRole('button',{name:'Close',exact:true}).first().waitFor().catch(()=>{})
+ const names=events.map(e=>e.event);console.log(names)
+ for(const n of ['feature_used','search_performed','search_result_opened','import_started','import_failed','import_completed','import_previewed','library_opened'])assert(names.includes(n),n)
+ assert(!/private|healthy desserts|Secret88|7710000000|pasta|tiktokv/i.test(JSON.stringify(events)))
+ assert.deepEqual(errors,[])
+ }finally{await b.close()}
+})().catch(e=>{console.error(e);process.exitCode=1})
