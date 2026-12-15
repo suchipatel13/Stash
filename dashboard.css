@@ -82,3 +82,8 @@ body.night{background:#11231e;color:#fffdf3;color-scheme:dark}
 #plans .planGrid>button span{width:40px;height:5px;border-radius:6px;margin-bottom:16px}
 #plans .planGrid>button{min-height:158px}
 @media(max-width:650px){#desk .List .info{display:flex;align-items:stretch}#desk .List .info .foot{border-top:1px solid var(--line)}#desk .Grid{grid-template-columns:1fr}#desk .Grid .info .foot{gap:12px}#desk .Grid .info{padding:12px 16px}#desk .Grid .info h3{font-size:18px}#desk .List .info{padding:8px 12px}#desk .List .info h3{font-size:16px}}
+#desk .sortTik{border:1px solid var(--line);border-radius:16px;padding:16px 20px;background:var(--paper);margin:12px 0 20px}
+#desk .sortTik p{font-size:14px;margin:6px 0}
+#desk .sortTik .shortcuts{margin-bottom:0}
+#desk .review{border-top:1px solid var(--line);padding-top:10px;margin-top:15px}
+#desk .review details{margin-top:12px;cursor:pointer}

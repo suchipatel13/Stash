@@ -126,6 +126,12 @@ function ttRead(text,name,stats){
  const found=extract({FavoriteVideos:[{Link:u,Title:row.Title||row.title||row.Description||row.Caption}]},0)
  if(!found.length)return false
  const post=found[0]
+ const caption=[row.Caption,row.Description,row.caption,row.description,row.title,row.Title,row.VideoDescription].find(x=>typeof x==='string'&&x.trim())
+ if(caption){
+ post.caption=caption.slice(0,420)
+ post.t=displayTitle(caption).slice(0,95)
+ post.c=classify(caption)
+ }
  if(id){
  if(/^https:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/(?:video|photo)\/\d+\/?$/i.test(s))post.u=s
  if(post.t==='TikTok · '+id+'.html')post.t='TikTok · '+id

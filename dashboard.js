@@ -7,7 +7,7 @@ function persist(){if(key)save().catch(()=>alert('Storage full. Changes could no
 function start(keep){
  if(session!==data){reset();session=data;route='Home'}
  if(keep)route='My Saves'
- leave();persist();$('main').style.display='none';panel.innerHTML='';page.hidden=false
+ TikSort.local(data.posts);leave();persist();$('main').style.display='none';panel.innerHTML='';page.hidden=false
  page.id='desk';page.innerHTML='';document.body.classList.toggle('night',dark)
  root=ReactDOM.createRoot(page);root.render(h(App));window.scrollTo(0,0)
 }
@@ -17,6 +17,59 @@ const select=(label,options,value,change)=>h('select',{'aria-label':label,value,
 const tabs=['Home','My Saves','Collections','Explore Map','Favorites','Settings']
 const paths=['M3 10l9-7 9 7v11h-6v-7H9v7H3z','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2z','M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17','M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z','M3 6h5m4 0h9M3 18h10m4 0h4M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m5 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0','M5 3h14v18l-7-5-7 5z']
 function icon(i,on){return h('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:on?'currentColor':'none',stroke:'currentColor',strokeWidth:1.8,strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[i]}))}
+function SortTik({posts,refresh}){
+ const [status,set]=use(''),[running,run]=use(false),[review,R]=use(false),[pos,at]=use(0)
+ const abort=React.useRef(null)
+ React.useEffect(()=>()=>abort.current?.abort(),[])
+ const pending=posts.filter(TikSort.eligible),queue=pending.filter(p=>!p.caption),p=pending[pos%pending.length]
+ if(!pending.length&&!status)return null
+ async function start(){
+ const ctrl=new AbortController()
+ abort.current=ctrl
+ run(true)
+ let checked=0,sorted=0,missing=0,fail=0,reason=''
+ const report=()=>checked+' of '+queue.length+' checked · '+sorted+' categorized · '+missing+' unavailable'
+ try{
+ for(const item of queue){
+ if(ctrl.signal.aborted)break
+ if(!TikSort.eligible(item)||!data.posts.includes(item))continue
+ set(report())
+ let result
+ try{result=await TikSort.lookup(item,AbortSignal.any([ctrl.signal,AbortSignal.timeout(12000)]))}
+ catch(err){
+ if(ctrl.signal.aborted)break
+ if(err.message.startsWith('TikTok')){reason=err.message;break}
+ if(++fail>=3){reason='Couldn’t reach TikTok from this browser. Use Review videos or try again later.';break}
+ }
+ if(ctrl.signal.aborted)break
+ checked++
+ if(!result&&missing>=9&&checked===missing+1){missing++;reason='No public captions returned for the first ten links. Try Review videos.';break}
+ if(result){fail=0;if(TikSort.apply(item,result.text,result.creator))sorted++}
+ else missing++
+ if(checked%10===0){await save();refresh()}
+ if(checked<queue.length)await new Promise(resolve=>setTimeout(resolve,850))
+ }
+ if(session===data&&key&&checked)await save()
+ }catch(e){reason='Could not save progress. Check browser storage before continuing.'}
+ finally{
+ if(abort.current===ctrl){set((reason||(ctrl.signal.aborted?'Paused. ':'Finished. '))+' '+report());run(false);refresh()}
+ }
+ }
+ function assign(c){p.c=c;p.edited=true;persist();refresh()}
+ return div('sortTik',
+ h('strong',null,pending.length?pending.length+' TikTok saves in Other':'TikTok review complete'),
+ !running&&queue.length>0&&h('p',null,'Look up public captions to sort these saves. This sends video links to TikTok. Keep this page open while it runs.'),
+ status&&h('p',{role:'status'},status),
+ div('shortcuts',running?btn('Pause',()=>abort.current?.abort()):queue.length>0&&!review&&btn('Look up captions & categorize',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
+ review&&p&&div('review',
+ h('p',null,'Play a preview on TikTok’s embedded player or open the post, then choose its category.'),
+ h('strong',null,displayTitle(p.t)),p.caption&&h('p',null,p.caption),
+ div('shortcuts',h('a',{href:p.u,target:'_blank',rel:'noreferrer'},'Open TikTok ↗'),btn('Skip',()=>at(pos+1))),
+ playerURL(p.u)&&h('details',{key:p.u,onToggle:e=>{const slot=e.currentTarget.querySelector('iframe');if(e.currentTarget.open)slot.src=playerURL(p.u);else slot.removeAttribute('src')}},
+ h('summary',null,'Load preview from TikTok'),h('iframe',{title:'TikTok preview',referrerPolicy:'no-referrer',style:{width:'100%',maxWidth:320,height:435,border:0}})),
+ div('shortcuts',...[...cats,...data.custom||[]].filter(c=>c!=='Other').map(c=>btn(c,()=>assign(c))))))
+}
+
 function App(){
  const posts=data.posts, folders=data.folders??=[],categories=[...new Set([...cats,...data.custom||[],...posts.map(p=>p.c)])]
  const [,refresh]=React.useReducer(x=>x+1,0),[q,Q]=use(''),[cat,C]=use(''),[platform,P]=use('All platforms'),[order,O]=use('Recently added'),[folder,F]=use(''),[picked,S]=use(null),[modal,M]=use(null),[layout,L]=use(localStorage.stashLayout||'Grid')
@@ -84,7 +137,8 @@ function App(){
  p.caption&&h('details',{onToggle:e=>{if(e.currentTarget.open)view(p)}},h('summary',null,'Read caption'),p.caption),
  !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p)},'Open post ↗'),btn('Edit details',()=>edit(p),'plain'))))
  }
- const grid=list=>list.length?div('grid '+layout,...list.map(card)):div('blank','No saves here yet. ',btn('View all saves',()=>go('My Saves')))
+ const [limit,more]=use(48)
+ const grid=list=>list.length?div('results',div('grid '+layout,...list.slice(0,limit).map(card)),list.length>limit&&btn('Show more saves',()=>more(limit+48))):div('blank','No saves here yet. ',btn('View all saves',()=>go('My Saves')))
  const homeView=route==='Home'&&!q.trim(),settings=route==='Settings'
  function block(title,list,destination){return list.length?div('block',div('line',h('h2',null,title),destination&&btn('See all →',()=>go(destination),'plain')),grid(list.slice(0,4))):null}
  const historyRows=all.filter(p=>p.seen).sort((a,b)=>b.seen-a.seen)
@@ -103,6 +157,7 @@ function App(){
  div('feed',
  div('query',h('input',{type:'search',placeholder:cat?'Search in '+cat:'Describe what you remember…','aria-label':'Search saves',value:q,onChange:e=>{Q(e.target.value);S(null)}}),
  div('line',...['Grid','List'].map(x=>btn(x,()=>{L(x);localStorage.stashLayout=x},layout===x?'on':'',{'aria-pressed':layout===x})))),
+ key&&['My Saves','Home'].includes(route)&&!q&&platform!=='Instagram'&&(!cat||cat==='Other')&&h(SortTik,{posts,refresh}),
  homeView?div('welcome',div('shortcuts',btn('Bookmarks',()=>go('Bookmarks')),btn('Recently viewed',()=>go('Recently viewed')),btn('Try “healthy desserts”',()=>Q('healthy desserts'))),
  block('Recently added',all,'My Saves'),!all.length&&h('p',null,'Add posts to start your library.'),block('Recently viewed',historyRows,'Recently viewed'),block('Rediscover',old.slice(offset).concat(old.slice(0,offset)))):
  div('library',
