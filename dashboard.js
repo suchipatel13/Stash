@@ -74,13 +74,13 @@ function App(){
  React.useEffect(()=>{loadVisible()})
  function card({i,detail}){
  const p=posts[i],j=cats.indexOf(p.c),selected=picked?.includes(p)
- function toggle(k,l,n){return btn(icon(n,p[k]),()=>{p[k]=!p[k];change()},'mark',{'aria-label':l+' '+p.t,title:l,'aria-pressed':!!p[k]})}
+ function toggle(k,l,n){return btn(icon(n,p[k]),()=>{p[k]=!p[k];change()},'mark',{'aria-label':l+' '+displayTitle(p.t),title:l,'aria-pressed':!!p[k]})}
  const media=renderMedia(p)
  return h('div',{key:i,className:'tile '+(selected?'chosen':'')},
- media?h('div',{dangerouslySetInnerHTML:{__html:media}}):div('cover',h('div',{className:'art',style:{backgroundColor:colors[j]||'#ffda78'}},p.icon||icons[j]||'✨')),
+ media?h('div',{dangerouslySetInnerHTML:{__html:media}}):null,
  div('info',div('line',h('span',{className:'byline'},h('i',{className:'logo l'+apps.indexOf(p.a),dangerouslySetInnerHTML:{__html:logos[apps.indexOf(p.a)]}}),p.a),
  picked?btn(selected?'✓ Selected':'Select',()=>S(selected?picked.filter(x=>x!==p):[...picked,p]),selected?'primary':''):div('line',toggle('heart','Favorite',4),toggle('pin','Bookmark',6))),
- h('b',null,p.c),h('h3',null,p.t),p.creator&&h('small',null,'@'+p.creator),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
+ h('b',{className:'topic',style:{backgroundColor:colors[j]||'#e5eee4'}},p.c),h('h3',null,displayTitle(p.t)),p.creator&&h('small',null,'@'+p.creator),p.demo&&p.tags&&!detail&&h('small',{className:'context'},p.tags),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
  p.caption&&h('details',{onToggle:e=>{if(e.currentTarget.open)view(p)}},h('summary',null,'Read caption'),p.caption),
  !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p)},'Open post ↗'),btn('Edit details',()=>edit(p),'plain'))))
  }

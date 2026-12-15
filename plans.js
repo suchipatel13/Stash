@@ -75,7 +75,7 @@ const Plans=(()=>{
  page.innerHTML=`<nav class=top><strong>Stash</strong><button onclick="home()">← Back to saves</button></nav><div id=plans></div>`
  const root=$('#plans')
  if(n<0){
- root.innerHTML=`<h1>Plans</h1><p>Turn your saves into lists, boards and day plans. ${key?'Changes stay in this browser.':'Demo changes reset when you leave.'}</p><div class=planGrid>${defs.map(([icon,title,hint],i)=>`<button onclick="Plans.open(${i})"><span style="background:${colors[[1,11,0,7,6,5,4,8,12][i]]}">${icon}</span><strong>${title} →</strong><small>${hint}</small><em>${data.posts.filter(p=>eligible(p,i)).length} saves</em></button>`).join('')}</div>`
+ root.innerHTML=`<h1>Plans</h1><p>Turn your saves into lists, boards and day plans. ${key?'Changes stay in this browser.':'Demo changes reset when you leave.'}</p><div class=planGrid>${defs.map(([icon,title,hint],i)=>`<button onclick="Plans.open(${i})"><span style="background:${colors[[1,11,0,7,6,5,4,8,12][i]]}"></span><strong>${title} →</strong><small>${hint}</small><em>${data.posts.filter(p=>eligible(p,i)).length} saves</em></button>`).join('')}</div>`
  return
  }
  rows=data.posts.map((p,i)=>({p,i,...infer(p,n)})).filter(o=>eligible(o.p,n)||o.p.plan?.[n])
@@ -103,7 +103,7 @@ const Plans=(()=>{
  }
  function card({p,i,detail,extra}){
  const board=n===4||n===7
- return `<div class="tile planCard">${board&&showMedia&&playerURL(p.u)?renderMedia(p):board?'<div class=swatch style="background:'+colors[cats.indexOf(p.c)]+'">'+(p.demo?p.icon:defs[n][0])+'</div>':''}<div class=body><h3>${esc(p.t)}</h3>${p.creator?'<small>@'+esc(p.creator)+'</small>':''}
+ return `<div class="tile planCard">${board&&showMedia&&playerURL(p.u)?renderMedia(p):''}<div class=body><h3>${esc(displayTitle(p.t))}</h3>${p.creator?'<small>@'+esc(p.creator)+'</small>':''}
  ${n===0?'<small>Prep time · '+esc(extra||'Not listed')+'</small>':''}
  ${n===5?ext(detail,'Application or resource')||'<small>No application link listed</small>':'<p>'+esc(detail||({0:'Add ingredients',3:'No products identified',8:'Equipment not listed'}[n]||''))+'</p>'}
  ${p.caption?'<details><summary>Read original caption</summary>'+esc(p.caption)+'</details>':''}
@@ -114,7 +114,7 @@ const Plans=(()=>{
  const fields=[['','Ingredients, separated by commas','Prep time'],['','Place name, city or address'],['','Destination or activity','Trip notes'],['Routine (Morning, Evening or Anytime)','Products'],['Wedding board','Notes'],['Status or resource group','Application or resource URL'],['Study collection','Summary'],['Outfit board','Notes'],['Muscle groups','Equipment']]
  function edit(i){
  const p=data.posts[i],v=infer(p,n)
- box.innerHTML=`<nav><h2>${defs[n][1]}</h2><button onclick="box.close()">Cancel</button></nav><p>${esc(p.t)}</p><form>${fields[n].map((name,k)=>name?'<label>'+name+'<textarea id="field'+k+'" '+(k===1&&n===1?'required':'')+'>'+esc(v[['group','detail','extra'][k]]||'')+'</textarea></label>':'').join('')}<button class=primary>Save to plan</button></form>`
+ box.innerHTML=`<nav><h2>${defs[n][1]}</h2><button onclick="box.close()">Cancel</button></nav><p>${esc(displayTitle(p.t))}</p><form>${fields[n].map((name,k)=>name?'<label>'+name+'<textarea id="field'+k+'" '+(k===1&&n===1?'required':'')+'>'+esc(v[['group','detail','extra'][k]]||'')+'</textarea></label>':'').join('')}<button class=primary>Save to plan</button></form>`
  box.querySelector('form').onsubmit=e=>{
  e.preventDefault()
  const [group,detail,extra]=['group','detail','extra'].map((f,j)=>$('#field'+j)?.value.trim()??v[f])
@@ -142,17 +142,17 @@ const Plans=(()=>{
  function map(){
  const chosen=rows.find(o=>o.i===mapIndex)
  $('#extras').innerHTML='<p>Select a location to load Google Maps. Only the selected search text is sent to Google. Check suggested addresses before opening.</p>'+(chosen?`<div class=pad><strong>${esc(chosen.detail)}</strong><iframe title="Selected restaurant map" loading=lazy referrerpolicy="no-referrer" src="https://maps.google.com/maps?q=${encodeURIComponent(chosen.detail)}&output=embed"></iframe>${ext('https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(chosen.detail),'Open Google Maps')}</div>`:'')
- if(rows.length)$('#results').innerHTML='<div class=planGrid>'+rows.map(({i,p,detail})=>`<div class="tile planCard"><div class=body><h3>${esc(p.t)}</h3><p>${esc(detail||'Add a place name or address')}</p>${detail?click('Show on map','locate('+i+')','primary'):''}</div><div class=actions>${ext(p.u,'Open post')}${click(detail?'Edit place':'Add place','edit('+i+')')}</div></div>`).join('')+'</div>'
+ if(rows.length)$('#results').innerHTML='<div class=planGrid>'+rows.map(({i,p,detail})=>`<div class="tile planCard"><div class=body><h3>${esc(displayTitle(p.t))}</h3><p>${esc(detail||'Add a place name or address')}</p>${detail?click('Show on map','locate('+i+')','primary'):''}</div><div class=actions>${ext(p.u,'Open post')}${click(detail?'Edit place':'Add place','edit('+i+')')}</div></div>`).join('')+'</div>'
  }
  function locate(i){mapIndex=i;map();$('#extras').scrollIntoView({block:'start'})}
  function trip(){
  const selected=rows.filter(o=>o.p.stop).sort((a,b)=>a.p.stop-b.p.stop)
- $('#extras').innerHTML=`<div class=pad><h2>Plan your stops</h2><p>Choose stops in visit order. Days follow your selection order and don’t account for travel time.</p><label>Days<input type=number min=1 max=30 value="${data.days||1}" onchange="Plans.days(this.value)"></label>${rows.map(({i,p,detail})=>`<div class=grow><label><input type=checkbox ${p.stop?'checked':''} onchange="Plans.stop(${i},this.checked)"> ${esc(detail||p.t)}</label>${click('Edit','edit('+i+')')}</div>`).join('')}</div>`
+ $('#extras').innerHTML=`<div class=pad><h2>Plan your stops</h2><p>Choose stops in visit order. Days follow your selection order and don’t account for travel time.</p><label>Days<input type=number min=1 max=30 value="${data.days||1}" onchange="Plans.days(this.value)"></label>${rows.map(({i,p,detail})=>`<div class=grow><label><input type=checkbox ${p.stop?'checked':''} onchange="Plans.stop(${i},this.checked)"> ${esc(displayTitle(detail||p.t))}</label>${click('Edit','edit('+i+')')}</div>`).join('')}</div>`
  if(!rows.length)return
  const days=Math.min(data.days||1,selected.length)
  $('#results').innerHTML=days?Array.from({length:days},(_,k)=>{
  const set=selected.slice(Math.ceil(k*selected.length/days),Math.ceil((k+1)*selected.length/days))
- return '<h2>Day '+(k+1)+'</h2>'+set.map(({p,detail,extra},j)=>`<div class=pad><b>STOP ${j+1}</b><h3>${esc(detail||p.t)}</h3>${extra?'<p>'+esc(extra)+'</p>':''}${ext(p.u,'Open post')}</div>`).join('')
+ return '<h2>Day '+(k+1)+'</h2>'+set.map(({p,detail,extra},j)=>`<div class=pad><b>STOP ${j+1}</b><h3>${esc(displayTitle(detail||p.t))}</h3>${extra?'<p>'+esc(extra)+'</p>':''}${ext(p.u,'Open post')}</div>`).join('')
  }).join(''):'<p>Select your first destination to start the itinerary.</p>'
  }
  function days(v){data.days=Math.max(1,Math.min(30,Math.floor(+v)||1));persist();trip()}
