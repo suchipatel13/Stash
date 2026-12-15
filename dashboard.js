@@ -21,14 +21,14 @@ function SortTik({posts,refresh}){
  const [status,set]=use(''),[running,run]=use(false),[review,R]=use(false),[pos,at]=use(0)
  const abort=React.useRef(null)
  React.useEffect(()=>()=>abort.current?.abort(),[])
- const pending=posts.filter(TikSort.eligible),queue=pending.filter(p=>!p.caption),p=pending[pos%pending.length]
+ const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption),fresh=unread.filter(p=>!p.ttTried),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
  if(!pending.length&&!status)return null
  async function start(){
  const ctrl=new AbortController()
  abort.current=ctrl
  run(true)
- let checked=0,sorted=0,missing=0,fail=0,reason=''
- const report=()=>checked+' of '+queue.length+' checked · '+sorted+' categorized · '+missing+' unavailable'
+ let checked=0,sorted=0,missing=0,fail=0,reason='',last='',streak=0
+ const report=()=>checked+' of '+queue.length+' checked · '+sorted+' categorized · '+missing+' without captions'+(last?' · '+last:'')
  try{
  for(const item of queue){
  if(ctrl.signal.aborted)break
@@ -39,13 +39,17 @@ function SortTik({posts,refresh}){
  catch(err){
  if(ctrl.signal.aborted)break
  if(err.message.startsWith('TikTok')){reason=err.message;break}
- if(++fail>=3){reason='Couldn’t reach TikTok from this browser. Use Review videos or try again later.';break}
+ if(++fail>=3){reason='Connection interrupted. Try importing a saved Favorites page below.';break}
+ result={error:'Network error'}
  }
  if(ctrl.signal.aborted)break
  checked++
- if(!result&&missing>=9&&checked===missing+1){missing++;reason='No public captions returned for the first ten links. Try Review videos.';break}
- if(result){fail=0;if(TikSort.apply(item,result.text,result.creator))sorted++}
- else missing++
+ if(result.text){fail=0;streak=0;delete item.ttTried;if(TikSort.apply(item,result.text,result.creator))sorted++}
+ else {
+ missing++;last=result.error
+ if(last!=='Network error'){item.ttTried=true;fail=0}
+ if(++streak>=15){reason='Paused after 15 misses. Import a Favorites page below or continue with the next unchecked saves.';break}
+ }
  if(checked%10===0){await save();refresh()}
  if(checked<queue.length)await new Promise(resolve=>setTimeout(resolve,850))
  }
@@ -60,7 +64,19 @@ function SortTik({posts,refresh}){
  h('strong',null,pending.length?pending.length+' TikTok saves in Other':'TikTok review complete'),
  !running&&queue.length>0&&h('p',null,'Look up public captions to sort these saves. This sends video links to TikTok. Keep this page open while it runs.'),
  status&&h('p',{role:'status'},status),
- div('shortcuts',running?btn('Pause',()=>abort.current?.abort()):queue.length>0&&!review&&btn('Look up captions & categorize',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
+ div('shortcuts',running?btn('Pause',()=>abort.current?.abort()):queue.length>0&&!review&&btn(!fresh.length?'Retry missing captions':fresh.length<unread.length?'Continue with '+fresh.length+' unchecked':'Look up captions & categorize',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
+ !running&&pending.length>0&&h('details',{open:!!status&&!review,style:{marginTop:14}},
+ h('summary',null,'Match captions from a saved TikTok page'),
+ h('p',null,'On TikTok in a desktop browser, open your Favorites and scroll to load posts. Save the page with Command + S or Ctrl + S. Choose the saved HTML file here.'),
+ h('p',null,'Stash reads only matching post links and labels locally. Only posts included in the saved page can match. If only creator links were found, run caption lookup again.'),
+ h('input',{type:'file',accept:'.html,.htm', 'aria-label':'Saved TikTok page',onChange:async e=>{
+ const file=e.target.files[0];e.target.value=''
+ if(!file)return
+ if(file.size>50000000)return set('Choose a saved page under 50 MB.')
+ try{const html=await file.text();if(session!==data||posts!==data.posts)return
+ const msg=TikSort.matchPage(html,posts);await save();set(msg);refresh()}
+ catch{set('Could not read the page or save the changes. Check available browser storage.')}
+ }})),
  review&&p&&div('review',
  h('p',null,'Play a preview on TikTok’s embedded player or open the post, then choose its category.'),
  h('strong',null,displayTitle(p.t)),p.caption&&h('p',null,p.caption),
