@@ -1,6 +1,6 @@
 function savedPath(path){
  const parts=path.split('/')
- return savedName.test(path)&&!parts.includes('__MACOSX')&&(parts.length===1||/^saved$/i.test(parts.at(-2)))
+ return savedName.test(path)&&!parts.includes('__MACOSX')&&(parts.length===1||parts.slice(0,-1).some(x=>/^saved$|^your_instagram_activity$/i.test(x)))
 }
 async function scanFolder(root){
  const found=[]
@@ -13,11 +13,11 @@ async function scanFolder(root){
  items.push(...batch)
  }
  const folders=items.filter(e=>e.isDirectory&&!e.name.startsWith('.')&&e.name!=='__MACOSX')
- const preferred=folders.filter(e=>/^(your_instagram_activity|saved)$/i.test(e.name))
- if(!depth||/^saved$/i.test(dir.name)){
+
+ if(!depth||/^(saved|your_instagram_activity)$/i.test(dir.name)||/\/saved\//i.test(dir.fullPath||'')){
  for(const entry of items)if(entry.isFile&&savedName.test(entry.name))found.push(await new Promise((ok,no)=>entry.file(ok,no)))
  }
- if(!/^saved$/i.test(dir.name))for(const child of preferred.length?preferred:folders)await walk(child,depth+1)
+ for(const child of folders)await walk(child,depth+1)
  }
  await walk(root,0)
  return found
@@ -55,14 +55,46 @@ function mergeSaves(old,incoming){
  }
  return {posts:added.concat(updated),added:added.length,changes}
 }
-const savedName=/(?:^|\/)saved(?:[_ ](?:posts|reels|media|collections))?(?:[_ ]?\d+| \(\d+\))?\.(?:html?|json)$/i
-function parseExportText(text,i,name){
+const savedName=/(?:^|\/)saved(?:[_ ](?:posts|reels|media|collections))?(?:[_ -]?(?:part[_ -]?)?\d+| \(\d+\))*\.(?:html?|json)$/i
+function igLink(value){
+ if(typeof value!=='string')return ''
+ const m=value.trim().match(/^(?:https?:\/\/(?:(?:www|m)\.)?instagram\.com|(?=\/))\/(?:[\w.]+\/)?(p|reels?|tv|share\/(?:p|reel|r))\/([\w-]+)\/?(?:[?#].*)?$/i)
+ return m?'https://www.instagram.com/'+m[1].toLowerCase()+'/'+m[2]:''
+}
+function instagramRows(json,name,stats){
+ const out=[]
+ function visit(obj,scope=false,depth=0){
+ if(!obj||typeof obj!=='object'||depth>24)return
+ if(Array.isArray(obj)){for(const row of obj)visit(row,scope,depth+1);return}
+ const map=obj.string_map_data||{}
+ const fields=Object.entries(map).filter(([k])=>/^saved(post|reel|media|video)s?$/.test(norm(k))).map(([,v])=>v)
+ if(scope||fields.length){
+ const links=[...fields,...(Array.isArray(obj.string_list_data)?obj.string_list_data:[]),obj]
+ const urls=new Set(links.map(v=>igLink(v?.href||v?.link||v?.Link||v?.url||v?.value)).filter(Boolean))
+ if(!urls.size&&(fields.length||obj.href||obj.string_list_data))stats.skipped++
+ for(const href of urls)out.push({href,title:obj.title||obj.Title,caption:obj.caption||map.Caption?.value,creator:obj.creator||map.Username?.value})
+ }
+ for(const [k,v] of Object.entries(obj)){
+ const key=norm(k)
+ if(/^(savedsavedmedia|savedposts?|savedmedia|savedreels?|savedcollections?|savedvideos?|saved)$/.test(key))visit(v,true,depth+1)
+ else if(/^(yourinstagramactivity|activity|youractivity|instagram)$/.test(key)||scope&&/^(items|posts|media|reels|data|entries|collection|videos|links)$/.test(key))visit(v,scope,depth+1)
+ }
+ }
+ visit(json,Array.isArray(json)&&savedName.test(name))
+ return extract({saved_posts:out},1)
+}
+function parseExportText(text,i,name,stats={skipped:0}){
+ if(i){
+ stats.files=(stats.files||0)+1
+ if(!text.trimStart().startsWith('<'))return instagramRows(JSON.parse(text),name,stats)
+ }
  if(!i||!text.trimStart().startsWith('<'))return extract(JSON.parse(text),i,name)
  if(!savedName.test(name)&&name.toLowerCase()!=='saved')return []
  // Read only post anchors. Never render the archive or fetch its resources.
  const items=[]
  for(const match of text.matchAll(/<a\b[^>]*?\shref\s*=\s*["']([^"'<>]+)["'][^>]*>([^<]*)/gi)){
- const href=match[1].replace(/&amp;/gi,'&').split(/[?#]/)[0].replace(/\/$/,'')
+ const href=igLink(cleanText(match[1]))
+ if(!href){if(/instagram\.com\/.*(?:p|tv|reels?|share)\//i.test(match[1]))stats.skipped++;continue}
  const end=text.indexOf('<a ',match.index+1)
  const block=text.slice(match.index,end<0?undefined:end)
  const caption=field(block,'Caption').slice(0,3000),creator=field(block,'Username').slice(0,80)
@@ -79,7 +111,7 @@ function extract(json,i,file=''){
  if(!row||typeof row!=='object')return
  const info=!ig?row:row.string_map_data?.['Saved Post']||row.string_map_data?.['Saved Reels']||row
  let u=info.href||info.Link||info.link||row.string_list_data?.[0]?.href
- if(typeof u!=='string'||!(ig?/^https:\/\/(?:www\.)?instagram\.com\/(?:[^/]+\/)?(?:p|reels?|tv)\/[\w-]+\/?(?:[?#].*)?$/i:/^https:\/\/(?:(?:www\.|m\.)?tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|share\/video\/\d+|v\/\d+(?:\.html)?|t\/[\w-]+)|v[tm]\.tiktok\.com\/[\w-]+)\/?(?:[?#].*)?$/i).test(u))return
+ if(typeof u!=='string'||!(ig?!!igLink(u):/^https:\/\/(?:(?:www\.|m\.)?tiktok\.com\/(?:@[^/]+\/(?:video|photo)\/\d+|share\/video\/\d+|v\/\d+(?:\.html)?|t\/[\w-]+)|v[tm]\.tiktok\.com\/[\w-]+)\/?(?:[?#].*)?$/i.test(u)))return
  const t=[row.title,row.Title,row.Description].find(v=>typeof v==='string'&&v.trim())?.slice(0,220)||apps[i]+' · '+u.split(/[?#]/)[0].split('/').filter(Boolean).pop()
  const caption=typeof row.caption==='string'?row.caption:'',creator=typeof row.creator==='string'?row.creator:''
  out.push({t,u,c:classify(caption?caption+' '+creator:t+' '+u),a:apps[i],caption,creator})
@@ -95,12 +127,12 @@ function extract(json,i,file=''){
  else walk(json)
  return out
 }
-async function readExport(file,i){
+async function readExport(file,i,stats){
  const decode=b=>new TextDecoder().decode(b)
  const limit=100*1024*1024
  if(!/\.zip$/i.test(file.name)){
  if(file.size>limit)throw Error()
- return parseExportText(await file.text(),i,file.name)
+ return parseExportText(await file.text(),i,file.name,stats)
  }
  const tail=new DataView(await file.slice(-65557).arrayBuffer())
  let end=tail.byteLength-22
@@ -119,7 +151,7 @@ async function readExport(file,i){
  const stream=n(10)?chunk.stream().pipeThrough(new DecompressionStream('deflate-raw')):chunk.stream()
  let bytes=new Uint8Array(l(24)),cursor=0
  for await(const part of stream){bytes.set(part,cursor);cursor+=part.length}
- rows=rows.concat(parseExportText(decode(bytes),i,path))
+ rows=rows.concat(parseExportText(decode(bytes),i,path,stats))
  }
  p+=46+n(28)+n(30)+n(32)
  }
@@ -142,7 +174,8 @@ function platform(i){
  picker.onchange=()=>processFiles(Array.from(picker.files))
  if(i){
  const link=panel.querySelector('a.external')
- link.previousElementSibling.textContent='Drop your Instagram export here. Stash finds your saved posts automatically.'
+ link.previousElementSibling.innerHTML='Choose <strong>Saved</strong> and <strong>All time</strong> when requesting your export. Drop the whole folder or select all ZIP parts together.'
+ picker.multiple=true
  link.nextElementSibling.remove()
  link.textContent='Request a new export on Instagram ↗'
  link.style.cssText='background:none;color:inherit;text-decoration:underline;font-size:14px'
@@ -154,7 +187,7 @@ function platform(i){
  <svg aria-hidden="true" width="52" height="48" viewBox="0 0 52 48" fill="none" stroke="#193b2e" stroke-width="2.3" stroke-linejoin="round" stroke-linecap="round"><path fill="#ffda70" d="M4 36V10Q4 6 8 6H19L25 12H44Q48 12 48 16V36Q48 40 44 40H8Q4 40 4 36Z"/><path d="M26 33V19M19 26L26 19L33 26"/></svg>
  <strong>Drag & drop a ZIP or folder</strong>
  <small>Saved posts in HTML or JSON work too.</small>
- <div><button type=button class=primary id=fileButton>Choose file</button><button type=button id=folderButton>Choose folder</button></div></div><input type=file hidden webkitdirectory multiple id=folderPicker>`)
+ <div><button type=button class=primary id=fileButton>Choose files</button><button type=button id=folderButton>Choose folder</button></div></div><input type=file hidden webkitdirectory multiple id=folderPicker>`)
  const area=$('#dropArea'),folder=$('#folderPicker')
  $('#fileButton').onclick=()=>picker.click()
  $('#folderButton').onclick=()=>folder.click()
@@ -171,33 +204,35 @@ function platform(i){
  panel.querySelectorAll('#dropArea button,input').forEach(el=>el.disabled=true)
  try{
  const files=(await input).filter(f=>!i||savedName.test(f.name)||/\.zip$/i.test(f.name))
- const records=new Map()
+ const records=new Map(),stats={files:0,skipped:0,total:0}
  for(const file of files){
- for(const post of await readExport(file,i)){
+ for(const post of await readExport(file,i,stats)){
+ stats.total++
  const k=postId(post)
  if(!records.has(k)||post.caption)records.set(k,post)
  }
  }
  if(!preview.isConnected)return
  const list=Array.from(records.values())
- if(!list.length){preview.textContent=i?'No saves found. Choose the original Instagram ZIP or the extracted export folder containing Saved.':'No favorites found. Choose your TikTok JSON or ZIP.';return}
+ const details=stats.files+' saved files scanned · '+stats.total+' post links · '+(stats.total-list.length)+' duplicates · '+stats.skipped+' unrecognized entries'
+ if(!list.length){preview.textContent=i?details+'. No usable saves found. Select all parts of your Instagram export or request Saved for All time.':'No favorites found. Choose your TikTok JSON or ZIP.';return}
  const counts={}
  for(const post of list)counts[post.c]=(counts[post.c]||0)+1
  const summary=Object.entries(counts).map(([k,v])=>k+' '+v).join(' · ')
  const report=data?mergeSaves(data.posts,list):null
  if(report&&!report.added&&!report.changes){preview.textContent='All posts are up to date.';return}
- preview.innerHTML='<strong>'+list.length+' saved posts found</strong><small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
+ preview.innerHTML='<strong>'+list.length+' unique saved posts found</strong>'+(i?'<small>'+details+'</small><small>Missing posts? Check the export date range and include every ZIP part. Stash can only import links in these files.</small>':'')+'<small>'+esc(summary)+'</small><small>Matching posts are updated without duplicates. Your edits are kept.</small><button class=primary>'+(report?'Add '+report.added+' · Update '+report.changes:'Import or update saves')+'</button>'
  preview.querySelector('button').onclick=async ev=>{
  ev.target.disabled=true
  const apply=async()=>{
  const result=mergeSaves(data.posts,list),old=data.posts
  data.posts=result.posts
  try{await save()}catch{data.posts=old;home();alert('Not enough storage. No changes saved.');return}
- home()
+ home(true)
  const note=document.createElement('p')
  note.setAttribute('role','status')
  note.textContent=result.added+' added · '+result.changes+' updated · '+(list.length-result.added-result.changes)+' unchanged'
- $('.tools').before(note)
+ requestAnimationFrame(()=>{if(data&&page.isConnected&&!page.hidden)(page.querySelector('.heading,.tools')||page.firstElementChild)?.after(note)})
  }
  if(!data)login(apply);else await apply()
  }
