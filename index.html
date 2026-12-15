@@ -24,7 +24,7 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <use href="#spark" x="488" y="383"/><use href="#spark" x="100" y="407"/>
 </svg></aside><section></section></main><article hidden></article><dialog></dialog>
 <link rel="stylesheet" href="plans.css?v=12"><script src="plans.js?v=14"></script><script src="search.js?v=11"></script><script>
-const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other','Gift Guides'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee','#ffe4ad'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
 let saveChain=Promise.resolve()
 function save(){const snapshot=JSON.stringify(data),secretKey=key;return saveChain=saveChain.catch(()=>{}).then(async()=>{let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},secretKey,enc.encode(snapshot));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])})}
@@ -230,7 +230,22 @@ function draw(){
  loadVisible()
 }
 function thisFocus(){page.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
+function specialTopic(text){
+ const s=text.toLowerCase().replace(/[_#-]+/g,' ')
+ if(/\b(?:christmas|xmas|holiday)(?:wishlist|giftguide|giftideas|gifts|list)|\b(?:giftguide|giftideas)(?:for|20\d\d)/.test(s))return 'Gift Guides'
+ if(/\b(?:christmas|xmas|holiday|festive)?\s*(?:gift\s*(?:ideas?|guides?|inspo|lists?|recommendations?)|wish\s*lists?)\b|\b(?:christmas|xmas|holiday)\s*(?:presents?|gifts?)\b|\bstocking\s*stuffers?\b/.test(s))return 'Gift Guides'
+ if(/\b(?:short|long|balanced)\s*waist(?:ed)?\b|\bwaist\s*length\b|\b(?:high|low|mid)\s*rise\s*(?:pants|trousers|jeans)\b|\b(?:pants|trousers|jeans)\s*(?:fit|styling|style)\b/.test(s))return 'Style'
+ return ''
+}
+function subtopic(p){
+ const s=[p.t,p.caption,p.tags].join(' ')
+ if(p.c==='Gift Guides'&&/christmas|xmas|stocking\s*stuffers/i.test(s))return 'Christmas'
+ if(p.c==='Style'&&specialTopic(s)==='Style')return 'Body Proportions & Fit'
+ return ''
+}
 function classify(text){
+ const intent=specialTopic(text)
+ if(intent)return intent
  const s=text.toLowerCase(),intro=s.slice(0,155)
  const rules=[
  ['Fitness',/workout|weightlifting|dumbbell|glute workout|pilates|deadlift|strength training/],
@@ -259,4 +274,4 @@ landing()
 <link rel="stylesheet" href="dashboard.css?v=19">
 <script defer src="react.min.js"></script>
 <script defer src="react-dom.min.js"></script>
-<script defer src="tiktok.js?v=20"></script><script defer src="captions.js?v=26"></script><script defer src="dashboard.js?v=26"></script>
+<script defer src="tiktok.js?v=27"></script><script defer src="captions.js?v=27"></script><script defer src="dashboard.js?v=27"></script>

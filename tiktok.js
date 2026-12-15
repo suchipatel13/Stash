@@ -28,7 +28,12 @@ const TikSort=(()=>{
  p.c=c
  return true
  }
- function local(posts){for(const p of posts)if(eligible(p))apply(p)}
+ function local(posts){for(const p of posts){
+ if(p.edited||p.demo)continue
+ const intent=specialTopic([p.t,p.caption,p.tags].join(' '))
+ if(intent&&cats.includes(p.c))p.c=intent
+ else if(eligible(p))apply(p)
+ }}
  function matchPage(html,posts){
  const byID=new Map(posts.filter(eligible).map(p=>[postId(p),p]))
  const updates=new Map()

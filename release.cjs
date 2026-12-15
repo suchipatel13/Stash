@@ -3,12 +3,12 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict')
 async function test(browser){
  const page=await browser.newPage({viewport:{width:390,height:844}})
  page.setDefaultTimeout(4500)
- const errors=[],requests=[]
+ const errors=[],requests=[],responses=[]
  page.on('pageerror',e=>errors.push(e.message))
  await page.route('**/*',r=>{
  const req=r.request()
  if(req.url().startsWith('http://127.0.0.1:8181/'))return r.continue()
- if(req.url().endsWith('/caption')){requests.push(req.postData());return r.fulfill({json:{text:'Easy pasta recipe',creator:'example'},headers:{'Access-Control-Allow-Origin':'*'}})}
+ if(req.url().endsWith('/caption')){requests.push(req.postData());return r.fulfill({json:responses.shift()||{text:'Easy pasta recipe',creator:'example'},headers:{'Access-Control-Allow-Origin':'*'}})}
  return r.abort()
  })
  const home=()=>page.goto('http://127.0.0.1:8181/')
@@ -31,6 +31,13 @@ async function test(browser){
  const labels=[['Quick pasta recipe','Food'],['Weekend in Kyoto itinerary','Travel'],['French tips','Nails'],['SPF serum','Skincare'],['Gym cardio','Fitness'],['Job interview','Jobs'],['Python study plan','Education'],['Bridal makeup','Weddings'],['Concealer','Beauty'],['Autumn outfit','Style'],['Hormone health','Wellness'],['Home decor','Lifestyle'],['Chair workout','Fitness'],['Office chair','Other'],['Thumbnail tutorial','Education'],['Technical interview tutorial','Jobs']]
  const actual=await page.evaluate(rows=>rows.map(([text])=>TikSort.topic(text)),labels)
  const misses=labels.filter((row,i)=>row[1]!==actual[i]);console.log('Synthetic labels',labels.length-misses.length,labels.length,misses)
+ const rescored=await page.evaluate(()=>{
+ const posts=['The ultimate Christmas wishlist guide · skincare','Part two #christmasgiftguide2026 #outfit','Your height does not determine your waist length. Balanced waist','Christmas gift guide','Holiday skincare routine'].map((caption,i)=>({a:'TikTok',c:['Skincare','Style','Other','Beauty','Skincare'][i],edited:i===3,caption,u:'sample'}))
+ TikSort.local(posts)
+ return posts.map(p=>[p.c,subtopic(p)])
+ })
+ assert.deepEqual(rescored,[['Gift Guides','Christmas'],['Gift Guides','Christmas'],['Style','Body Proportions & Fit'],['Beauty',''],['Skincare','']])
+ console.log('Existing categories, gift tags, waist fit and manual overrides passed')
  if(process.env.IG)assert.match(await upload('Instagram',process.env.IG),/76 unique/)
  if(process.env.TT)assert.match(await upload('TikTok',process.env.TT),/1270 unique/)
  console.log('Private previews checked',!!process.env.IG,!!process.env.TT)
@@ -53,6 +60,29 @@ async function test(browser){
  await page.fill('#secret','Pass8765');await page.locator('form button[type=submit]').click()
  await see(/Easy pasta recipe/i);assert.equal(requests.length,1)
  console.log('Automatic sorting with mocked caption and encrypted reload passed')
+ await page.evaluate(()=>localStorage.clear())
+ await page.clock.install()
+ responses.push({text:'Christmas wishlist guide #skincare'},{stop:'TikTok returned 403. Please try later.'})
+ await upload('TikTok',tt(rows.slice(1,3)))
+ await click('Import or update saves')
+ for(const field of ['secret','repeat'])await page.fill('#'+field,'Pass8765')
+ await page.locator('form button[type=submit]').click()
+ await see('Gift Guides · Christmas')
+ await page.clock.fastForward(5000)
+ await see(/declined access/)
+ assert.equal(requests.length,3)
+ await click('Lock library');await click('Unlock existing library')
+ await page.fill('#secret','Pass8765');await page.locator('form button[type=submit]').click()
+ await see(/declined access/)
+ await page.clock.fastForward(60000)
+ assert.equal(requests.length,3)
+ responses.push({stop:'TikTok returned 503. Please try later.'},{text:'How to dress a balanced waist'})
+ await click('Resume sorting')
+ await see(/Taking a break/)
+ await page.clock.fastForward(31000)
+ await see('Style · Body Proportions & Fit')
+ assert.deepEqual(requests.slice(2),Array(3).fill(rows[2].Link.split('/').at(-2)))
+ console.log('Denial persisted, transient error recovered and completed saves skipped')
  assert.deepEqual(misses,[]);assert.deepEqual(errors,[])
  }finally{console.log('Page errors',errors);await page.close()}
 }

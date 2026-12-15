@@ -17,65 +17,82 @@ const select=(label,options,value,change)=>h('select',{'aria-label':label,value,
 const tabs=['Home','My Saves','Collections','Explore Map','Favorites','Settings']
 const paths=['M3 10l9-7 9 7v11h-6v-7H9v7H3z','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2z','M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17','M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z','M3 6h5m4 0h9M3 18h10m4 0h4M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m5 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0','M5 3h14v18l-7-5-7 5z']
 function icon(i,on){return h('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:on?'currentColor':'none',stroke:'currentColor',strokeWidth:1.8,strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[i]}))}
-async function readerLookup(item,signal){
- if(signal.aborted)return {stop:'Paused'}
- return captionRequest(postId(item).slice(3))
-}
 function SortTik({posts,refresh,visible}){
- const started=React.useRef(false)
- const [progress,advance]=use(0),total=React.useRef(0)
+ const started=React.useRef(false), abort=React.useRef(null)
  const [status,set]=use(''),[running,run]=use(false),[review,R]=use(false),[pos,at]=use(0)
- const abort=React.useRef(null)
- React.useEffect(()=>()=>{if(abort.current){abort.current.abort();if(session===data&&key)persist()}},[])
- const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption&&/^tt:\d{15,22}$/.test(postId(p))),fresh=unread.filter(p=>!p.scan25),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
+ const eligibleLink=p=>TikSort.eligible(p)&&!p.caption&&/^tt:\d{15,22}$/.test(postId(p))
+ const pending=posts.filter(TikSort.eligible),unread=pending.filter(eligibleLink),fresh=unread.filter(p=>!p.scan25)
+ const queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
+ const total=posts.filter(x=>x.a==='TikTok').length
+ const progress=total-fresh.length
+ const blocked=data.captionBlocked
+ React.useEffect(()=>()=>{abort.current?.abort()},[])
  React.useEffect(()=>{
- if(!fresh.length||started.current||data.autoPaused||!key||running)return
- started.current=true
+ if(!fresh.length||started.current||data.autoPaused||blocked||!key||running)return
  start()
- },[fresh.length,running])
- function pause(){localStorage.stashSorting='off';data.autoPaused=true;abort.current?.abort();persist()}
+ },[fresh.length,running,blocked])
+ function pause(){
+ localStorage.stashSorting='off';data.autoPaused=true;abort.current?.abort();persist();refresh()
+ }
  if(!visible||(!pending.length&&!status))return null
  async function start(){
- if(abort.current&&!abort.current.signal.aborted&&running)return
+ if(running||!key)return
  started.current=true
- localStorage.stashSorting='on';data.autoPaused=false
- const ctrl=new AbortController()
+ const library=data,ctrl=new AbortController()
  abort.current=ctrl
- total.current=queue.length;advance(0);run(true)
- let checked=0,sorted=0,missing=0,reason='',last='',streak=0
- const report=()=>checked+' of '+queue.length+' checked · '+sorted+' categorized · '+missing+' without captions'+(last?' · '+last:'')
+ const active=()=>!ctrl.signal.aborted&&data===library&&!!key
+ localStorage.stashSorting='on';library.autoPaused=false;delete library.captionBlocked
+ run(true);set('')
+ let streak=0,count=0
+ const wait=ms=>new Promise(resolve=>{
+ const done=()=>{clearTimeout(timer);ctrl.signal.removeEventListener('abort',done);resolve()}
+ const timer=setTimeout(done,ms)
+ ctrl.signal.addEventListener('abort',done,{once:true})
+ })
  try{
  for(const item of queue){
- if(ctrl.signal.aborted)break
- if(!TikSort.eligible(item)||!data.posts.includes(item))continue
- set(report())
- const result=await readerLookup(item,ctrl.signal)
- if(ctrl.signal.aborted)break
- if(result.stop){data.autoPaused=true;reason=result.stop;break}
- if(!data.posts.includes(item)||!TikSort.eligible(item))continue
- checked++;advance(checked)
- if(result.text){streak=0;delete item.ttTried;if(TikSort.apply(item,result.text,result.creator))sorted++}
- else {
- missing++;last=result.error
- item.scan25=true
- if(++streak>=15){data.autoPaused=true;reason='Paused after 15 misses. Import a Favorites page below or continue with the next unchecked saves.';break}
+ if(!active())break
+ if(!eligibleLink(item)||!library.posts.includes(item))continue
+ let result
+ for(let attempt=0;attempt<4;attempt++){
+ const delay=(library.nextCaptionAt||0)-Date.now()
+ if(delay>0){
+ const when=new Date(library.nextCaptionAt).toLocaleTimeString([],{hour:'numeric',minute:'2-digit',second:'2-digit'})
+ set(delay>5000?'Taking a break. Sorting continues at '+when+' while this tab is open.':'')
+ await wait(delay)
  }
- if(checked===1||checked%5===0){await save();refresh()}
- if(checked<queue.length)await new Promise(resolve=>setTimeout(resolve,1400))
+ if(!active()||!eligibleLink(item)||!library.posts.includes(item))break
+ set('Checking public captions. You can keep browsing.')
+ result=await captionRequest(postId(item).slice(3))
+ if(!active()||!result.stop)break
+ if(!result.retry||attempt===3){
+ library.captionBlocked=result.retry?'Caption lookup is temporarily unavailable. Try again later.':'TikTok declined access to public captions. Try resuming later.'
+ break
  }
- if(session===data&&key)await save()
- }catch(e){reason='Could not save progress. Check browser storage before continuing.'}
- finally{
- if(abort.current===ctrl){set((reason||(ctrl.signal.aborted?'Paused. ':'Finished. '))+' '+report());run(false);refresh()}
+ library.nextCaptionAt=Date.now()+[30000,120000,600000][attempt]
+ await save()
  }
+ if(!active()||library.captionBlocked)break
+ if(!result||!eligibleLink(item)||!library.posts.includes(item))continue
+ if(result.text){streak=0;TikSort.apply(item,result.text,result.creator)}
+ else {item.scan25=true;streak++}
+ count++
+ library.nextCaptionAt=Date.now()+(count%10===0?60000:3500)
+ if(streak>=15)library.captionBlocked='No public captions were available for the last 15 saves. Try again later.'
+ refresh()
+ await save()
+ if(library.captionBlocked)break
+ }
+ if(active()){await save();set(library.captionBlocked?'':'Finished checking available links.')}
+ }catch{if(active())set('Could not save progress. Check your browser storage before resuming.')}
+ finally{if(data===library&&abort.current===ctrl){if(ctrl.signal.aborted)set('');run(false);refresh()}}
  }
  function assign(c){p.c=c;p.edited=true;persist();refresh()}
  return div('sortTik',
  h('strong',null,running?'Sorting TikToks automatically':pending.length?pending.length+' TikTok saves in Other':'TikTok sorting complete'),
- running&&h('p',null,'Checking public captions on TikTok. You can browse your library while this runs.'),
- !running&&data.autoPaused&&h('p',null,'Automatic sorting paused. Resume when ready.'),
- status&&h('p',{role:'status'},status),
- running&&h('progress',{value:progress,max:total.current||1,style:{width:'100%'},'aria-label':'Links checked'}),
+ h('p',null,(total-pending.length)+' categorized · '+fresh.length+' waiting for captions · '+(pending.length-fresh.length)+' need review'),
+ h('p',{role:'status'},status||blocked||(data.autoPaused?'Automatic sorting paused.':'Your saves are up to date.')),
+ running&&h('progress',{value:progress,max:total||1,style:{width:'100%'},'aria-label':'Saves processed'}),
  div('shortcuts',running?btn('Pause',pause):queue.length>0&&!review&&btn(!fresh.length?'Retry missing captions':'Resume sorting',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
  !running&&pending.length>0&&h('details',{style:{marginTop:14}},
  h('summary',null,'Import labels from a saved page instead'),
@@ -120,12 +137,8 @@ function App(){
  p.seen=Date.now();change()
  if(!lookup||!key||!TikSort.eligible(p)||data.autoPaused)return
  if(TikSort.apply(p)){change();return}
- if(p.caption)return
- const library=data
- captionRequest(postId(p).slice(3)).then(r=>{
- if(data!==library||library.autoPaused||!library.posts.includes(p)||!TikSort.eligible(p)||!r.text)return
- TikSort.apply(p,r.text,r.creator);change()
- })
+ // Public requests stay in the paced queue, including during playback.
+
  }
  function edit(p){if(!picked)view(p);M(picked||[p])}
  function editor(){
@@ -153,7 +166,7 @@ function App(){
  h('button',{className:'primary'},'Save changes'),btn('Delete from library',()=>remove(modal),'danger',{type:'button'})))
  }
  const all=posts.map((p,i)=>({...p,i}))
- let rows=q.trim()?StashSearch.run(posts.map(p=>({...p,tags:[p.tags,p.note].filter(Boolean).join(' ')})),q,''):all
+ let rows=q.trim()?StashSearch.run(posts.map(p=>({...p,tags:[p.tags,p.note,subtopic(p)].filter(Boolean).join(' ')})),q,''):all
  rows=rows.filter(p=>(platform==='All platforms'||p.a===platform)&&
  (route!=='Favorites'||p.heart)&&(route!=='Bookmarks'||p.pin)&&(route!=='Recently viewed'||p.seen)&&(!folder||p.groups?.includes(folder)))
  const chips=[...new Set(rows.map(p=>p.c))]
@@ -187,7 +200,7 @@ function App(){
  media?h('div',{dangerouslySetInnerHTML:{__html:media}}):null,
  div('info',div('line',h('span',{className:'byline'},h('i',{className:'logo l'+apps.indexOf(p.a),dangerouslySetInnerHTML:{__html:logos[apps.indexOf(p.a)]}}),p.a),
  picked?btn(selected?'✓ Selected':'Select',()=>S(selected?picked.filter(x=>x!==p):[...picked,p]),selected?'primary':''):div('line',toggle('heart','Favorite',4),toggle('pin','Bookmark',6))),
- h('b',{className:'topic',style:{backgroundColor:colors[j]||'#e5eee4'}},p.c),h('h3',null,displayTitle(p.t)),p.creator&&h('small',null,'@'+p.creator),p.demo&&p.tags&&!detail&&h('small',{className:'context'},p.tags),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
+ h('b',{className:'topic',style:{backgroundColor:colors[j]||'#e5eee4'}},[p.c,subtopic(p)].filter(Boolean).join(' · ')),h('h3',null,displayTitle(p.t)),p.creator&&h('small',null,'@'+p.creator),p.demo&&p.tags&&!detail&&h('small',{className:'context'},p.tags),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
  p.caption&&h('details',{onToggle:e=>{if(e.currentTarget.open)view(p)}},h('summary',null,'Read caption'),p.caption),
  !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p,true)},'Open post ↗'),p.a==='TikTok'&&playerURL(p.u)&&btn('Play',()=>play(p),'plain'),btn('Edit details',()=>edit(p),'plain'))))
  }
