@@ -64,7 +64,7 @@ function options(){
 function pasteOwn(){if(key){home();add()}else login(()=>{home();add()})}
 function passwordChecks(value,repeat){
  const cleaned=value.trim().toLowerCase()
- return [Array.from(value).length>=15,!!cleaned&&!/^(.{1,5})\1+$/u.test(cleaned)&&!['123456789012345','1234567890123456','password12345678','password1234567','qwertyuiopasdfgh','abcdefghijklmnopqrstuvwxyz'].includes(cleaned),!!value&&value===repeat]
+ return [Array.from(value).length>=8,!!cleaned&&!/^(.{1,5})\1+$/u.test(cleaned)&&!['12345678','password','qwertyui','123456789012345','1234567890123456','password12345678','password1234567','qwertyuiopasdfgh','abcdefghijklmnopqrstuvwxyz'].includes(cleaned),!!value&&value===repeat]
 }
 function login(next){
  const exists=!!localStorage[id]
@@ -89,7 +89,7 @@ function login(next){
  function validate(){
  if(exists)return true
  const checks=passwordChecks(secret.value,repeat.value)
- const rules=['At least 15 characters','Avoid common or repeated patterns','Passwords match']
+ const rules=['At least 8 characters','Avoid common or repeated patterns','Passwords match']
  ;['#lengthRule','#patternRule','#matchRule'].forEach((sel,i)=>{
  const el=$(sel),bad=i===2&&repeat.value&&!checks[i]
  el.className=checks[i]?'met':bad?'wrong':''
