@@ -6,15 +6,19 @@ Remember the pasta recipe but forget where you saved it? Stash puts Instagram sa
 
 ## Try it in 30 seconds
 
-1. Choose **Try the demo** to open 35 sample posts from both platforms.
-2. Choose **Food**, then search for **chicken** to narrow the list to two recipes.
-3. Choose **Edit sample** to change a title, keywords or category. Demo changes disappear when you refresh.
+1. Choose **Try the demo** to open sample posts from both platforms.
+2. Open **My Saves**, choose **Food**, then search for **chicken** to narrow the list to two recipes.
+3. Choose **Edit details** to change a title, keywords or category. Demo changes disappear when you refresh.
 
 ## Import your saves
 
 Choose an import option for platform-specific export instructions. Request JSON, then return to Stash and select the ZIP or extracted JSON. Review the count and sample titles before importing. You can also paste links with descriptive titles from **Add posts**.
 
 Stash reads supported saved-post and favorite-video records locally. It skips duplicate links and uses title and URL keywords to suggest categories. Exports sometimes contain only IDs or creator names. Edit these entries to make them easier to find.
+
+## Automatic TikTok sorting
+
+When automatic sorting is checked at unlock or creation, Stash sends individual video IDs to the Stash caption service, which requests public descriptions from TikTok. Your ZIP, notes and password stay in your browser. Uncheck the option for local sorting. Keep the tab open for background processing. Missing descriptions, ambiguous topics and unavailable videos can leave saves in Other. The app does not watch or transcribe videos.
 
 ## Privacy and limitations
 

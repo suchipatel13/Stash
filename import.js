@@ -67,7 +67,7 @@ function instagramRows(json,name,stats){
  if(!obj||typeof obj!=='object'||depth>24)return
  if(Array.isArray(obj)){for(const row of obj)visit(row,scope,depth+1);return}
  const map=obj.string_map_data||{}
- const fields=Object.entries(map).filter(([k])=>/^saved(post|reel|media|video)s?$/.test(norm(k))).map(([,v])=>v)
+ const fields=Object.entries(map).filter(([k])=>scope&&norm(k)==="savedon"||/^saved(post|reel|media|video)s?$/.test(norm(k))).map(([,v])=>v)
  if(scope||fields.length){
  const links=[...fields,...(Array.isArray(obj.string_list_data)?obj.string_list_data:[]),obj]
  const urls=new Set(links.map(v=>igLink(v?.href||v?.link||v?.Link||v?.url||v?.value)).filter(Boolean))

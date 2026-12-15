@@ -17,55 +17,28 @@ const select=(label,options,value,change)=>h('select',{'aria-label':label,value,
 const tabs=['Home','My Saves','Collections','Explore Map','Favorites','Settings']
 const paths=['M3 10l9-7 9 7v11h-6v-7H9v7H3z','M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z','M2 6q0-2 2-2h5l3 3h8q2 0 2 2v10H2z','M2 5l7-3 6 3 7-3v17l-7 3-6-3-7 3zM9 2v17M15 5v17','M12 21L3 12C-2 5 7 0 12 7C17 0 26 5 21 12Z','M3 6h5m4 0h9M3 18h10m4 0h4M8 6a2 2 0 1 0 4 0 2 2 0 1 0-4 0m5 12a2 2 0 1 0 4 0 2 2 0 1 0-4 0','M5 3h14v18l-7-5-7 5z']
 function icon(i,on){return h('svg',{viewBox:'0 0 24 24',width:20,height:20,fill:on?'currentColor':'none',stroke:'currentColor',strokeWidth:1.8,strokeLinejoin:'round','aria-hidden':true},h('path',{d:paths[i]}))}
-function readerLookup(item,signal){
- const id=postId(item).slice(3)
- if(!/^\d{15,22}$/.test(id))return Promise.resolve({error:'Unsupported link'})
- const token=crypto.randomUUID()
- return new Promise(resolve=>{
- const stop=()=>finish({stop:'Reader timed out. Reconnect the extension.'})
- const timer=setTimeout(stop,26000)
- function finish(result){
- clearTimeout(timer);window.removeEventListener('message',receive);signal.removeEventListener('abort',stop);resolve(result)
- }
- function receive(e){
- if(e.source!==window||e.origin!==location.origin||e.data?.source!=='stash-reader-2'||e.data.token!==token)return
- const r=e.data.result
- if(typeof r?.text==='string'&&r.text.trim()){
- const creator=/^[\w.-]+$/.test(r.creator||'')?r.creator:''
- if(creator&&['video','photo'].some(k=>r.url==='https://www.tiktok.com/@'+creator+'/'+k+'/'+id)&&TikSort.eligible(item))item.u=r.url
- finish({text:r.text.slice(0,420),creator})
- }else finish(r?.stop?{stop:String(r.stop)}:{error:'No public caption'})
- }
- signal.addEventListener('abort',stop,{once:true})
- window.addEventListener('message',receive)
- window.postMessage({source:'stash-sort-2',id,token},location.origin)
- })
+async function readerLookup(item,signal){
+ if(signal.aborted)return {stop:'Paused'}
+ return captionRequest(postId(item).slice(3))
 }
 function SortTik({posts,refresh,visible}){
  const started=React.useRef(false)
- const [automatic,enable]=use(false)
- const [ready,connectReader]=use(false),[progress,advance]=use(0),total=React.useRef(0)
- React.useEffect(()=>{
- function check(e){if(e.origin===location.origin&&e.source===window&&e.data?.source==='stash-reader-2'&&e.data.ready){connectReader(true);if(e.data.auto){enable(true)}}}
- window.addEventListener('message',check)
- window.postMessage({source:'stash-sort-2',id:'ping'},location.origin)
- return ()=>window.removeEventListener('message',check)
- },[])
+ const [progress,advance]=use(0),total=React.useRef(0)
  const [status,set]=use(''),[running,run]=use(false),[review,R]=use(false),[pos,at]=use(0)
  const abort=React.useRef(null)
  React.useEffect(()=>()=>{if(abort.current){abort.current.abort();if(session===data&&key)persist()}},[])
- const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption&&/^tt:\d{15,22}$/.test(postId(p))),fresh=unread.filter(p=>!p.scan23),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
+ const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption&&/^tt:\d{15,22}$/.test(postId(p))),fresh=unread.filter(p=>!p.scan25),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
  React.useEffect(()=>{
- if(!automatic||!fresh.length||started.current||data.autoPaused||!key||running)return
+ if(!fresh.length||started.current||data.autoPaused||!key||running)return
  started.current=true
  start()
- },[automatic,fresh.length,running])
- function pause(){data.autoPaused=true;abort.current?.abort();persist()}
+ },[fresh.length,running])
+ function pause(){localStorage.stashSorting='off';data.autoPaused=true;abort.current?.abort();persist()}
  if(!visible||(!pending.length&&!status))return null
  async function start(){
  if(abort.current&&!abort.current.signal.aborted&&running)return
  started.current=true
- data.autoPaused=false
+ localStorage.stashSorting='on';data.autoPaused=false
  const ctrl=new AbortController()
  abort.current=ctrl
  total.current=queue.length;advance(0);run(true)
@@ -84,7 +57,7 @@ function SortTik({posts,refresh,visible}){
  if(result.text){streak=0;delete item.ttTried;if(TikSort.apply(item,result.text,result.creator))sorted++}
  else {
  missing++;last=result.error
- item.scan23=true
+ item.scan25=true
  if(++streak>=15){data.autoPaused=true;reason='Paused after 15 misses. Import a Favorites page below or continue with the next unchecked saves.';break}
  }
  if(checked===1||checked%5===0){await save();refresh()}
@@ -100,17 +73,10 @@ function SortTik({posts,refresh,visible}){
  return div('sortTik',
  h('strong',null,running?'Sorting TikToks automatically':pending.length?pending.length+' TikTok saves in Other':'TikTok sorting complete'),
  running&&h('p',null,'Checking public captions on TikTok. You can browse your library while this runs.'),
- !running&&queue.length>0&&!automatic&&h('details',{style:{marginTop:10}},
- h('summary',null,'Set up automatic sorting once in Chrome'),
- h('p',null,'Auto Sort sends saved video IDs to TikTok for public captions when you unlock Stash or import saves. No login cookies are sent. You can pause anytime.'),
- h('ol',null,
- h('li',null,h('a',{href:'stash-auto-sort.zip',download:'stash-auto-sort.zip'},'Download Stash Auto Sort'),' and unzip it. Remove earlier Stash readers.'),
- h('li',null,'Open chrome://extensions, enable Developer mode and use Load unpacked to select the unzipped folder.'),
- h('li',null,'Refresh Stash and unlock your library. Sorting starts automatically.'))),
- !running&&automatic&&data.autoPaused&&h('p',null,'Automatic sorting paused. Resume when ready.'),
+ !running&&data.autoPaused&&h('p',null,'Automatic sorting paused. Resume when ready.'),
  status&&h('p',{role:'status'},status),
  running&&h('progress',{value:progress,max:total.current||1,style:{width:'100%'},'aria-label':'Links checked'}),
- div('shortcuts',running?btn('Pause',pause):queue.length>0&&!review&&ready&&btn(!fresh.length?'Retry missing captions':automatic?'Resume sorting':'Sort now',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
+ div('shortcuts',running?btn('Pause',pause):queue.length>0&&!review&&btn(!fresh.length?'Retry missing captions':'Resume sorting',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
  !running&&pending.length>0&&h('details',{style:{marginTop:14}},
  h('summary',null,'Import labels from a saved page instead'),
  h('p',null,'Select your saved TikTok Favorites HTML or a labels file from the reader. Only matching video IDs are used.'),
@@ -150,7 +116,17 @@ function App(){
  deleted.push(items.map(p=>[posts.indexOf(p),p]));data.posts=posts.filter(p=>!items.includes(p));S(null);M(null);change()
  }
  function undo(){deleted.pop().sort((a,b)=>a[0]-b[0]).forEach(([i,p])=>posts.splice(i,0,p));clear();route='My Saves';change()}
- function view(p){p.seen=Date.now();change()}
+ function view(p,lookup=false){
+ p.seen=Date.now();change()
+ if(!lookup||!key||!TikSort.eligible(p)||data.autoPaused)return
+ if(TikSort.apply(p)){change();return}
+ if(p.caption)return
+ const library=data
+ captionRequest(postId(p).slice(3)).then(r=>{
+ if(data!==library||library.autoPaused||!library.posts.includes(p)||!TikSort.eligible(p)||!r.text)return
+ TikSort.apply(p,r.text,r.creator);change()
+ })
+ }
  function edit(p){if(!picked)view(p);M(picked||[p])}
  function editor(){
  if(!modal)return null
@@ -201,7 +177,7 @@ function App(){
  box.addEventListener('close',()=>frame.remove(),{once:true})
  box.showModal()
  frame.src=playerURL(p.u)
- view(p)
+ view(p,true)
  }
  function card({i,detail}){
  const p=posts[i],j=cats.indexOf(p.c),selected=picked?.includes(p)
@@ -213,7 +189,7 @@ function App(){
  picked?btn(selected?'✓ Selected':'Select',()=>S(selected?picked.filter(x=>x!==p):[...picked,p]),selected?'primary':''):div('line',toggle('heart','Favorite',4),toggle('pin','Bookmark',6))),
  h('b',{className:'topic',style:{backgroundColor:colors[j]||'#e5eee4'}},p.c),h('h3',null,displayTitle(p.t)),p.creator&&h('small',null,'@'+p.creator),p.demo&&p.tags&&!detail&&h('small',{className:'context'},p.tags),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
  p.caption&&h('details',{onToggle:e=>{if(e.currentTarget.open)view(p)}},h('summary',null,'Read caption'),p.caption),
- !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p)},'Open post ↗'),p.a==='TikTok'&&playerURL(p.u)&&btn('Play',()=>play(p),'plain'),btn('Edit details',()=>edit(p),'plain'))))
+ !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p,true)},'Open post ↗'),p.a==='TikTok'&&playerURL(p.u)&&btn('Play',()=>play(p),'plain'),btn('Edit details',()=>edit(p),'plain'))))
  }
  const [limit,more]=use(48)
  const grid=list=>list.length?div('results',div('grid '+layout,...list.slice(0,limit).map(card)),list.length>limit&&btn('Show more saves',()=>more(limit+48))):div('blank','No saves here yet. ',btn('View all saves',()=>go('My Saves')))
@@ -227,10 +203,11 @@ function App(){
  div('line heading',h('h1',null,homeView?'For you':route==='Home'?'Search results':folder||route),!settings&&key&&btn('+ Add posts',connect,'primary')),
  key&&h(SortTik,{posts,refresh,visible:settings||(['My Saves','Home'].includes(route)&&!q&&platform!=='Instagram'&&(!cat||cat==='Other'))}),
  settings?div('preferences',
+ !key&&btn('Test public TikTok caption',async e=>{const b=e.currentTarget;b.disabled=true;b.textContent='Checking TikTok…';const result=await captionRequest('6718335390845095173');b.textContent=result.text?'Caption received · '+result.text.slice(0,70):result.stop||result.error;b.disabled=false}),
  h('h2',null,'Appearance'),btn(dark?'Switch to light mode':'Switch to dark mode',()=>{dark=!dark;localStorage.stashTheme=dark?'dark':'light';document.body.classList.toggle('night',dark);refresh()}),
  h('h2',null,'Imports & categories'),key?btn('Import saves or paste links',connect):btn('Exit demo to import your posts',exitDemo),btn('+ New category',()=>create(false)),
  h('h2',null,'Privacy & library'),h('p',null,key?'Your library is encrypted in this browser. Clearing site data removes it.':'Demo changes disappear when you leave.'),
- key&&h('p',null,'Stash Auto Sort checks public TikTok captions when connected. Pause above to stop lookups or disable the extension in Chrome.'),
+ key&&h('p',null,'Automatic sorting sends one TikTok video ID at a time to the Stash caption service. You can change this when unlocking your library.'),
  h('p',null,'Previews contact Instagram or TikTok. Maps send the selected place to Google.'),
  btn(showMedia?'Hide previews':'Enable platform previews',()=>{showMedia=!showMedia;refresh()}),btn('Clear viewing history',()=>{posts.forEach(p=>delete p.seen);change() },'',{disabled:!historyRows.length}),
  btn(key?'Lock library':'Exit demo',()=>key?location.reload():exitDemo(),'primary')):

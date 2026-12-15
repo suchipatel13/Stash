@@ -78,6 +78,8 @@ function login(next){
  <div id=lengthRule></div><div id=patternRule></div></div>
  <label for=repeat>Confirm password</label><input type=password id=repeat autocomplete=new-password required aria-describedby=matchRule>
  <div id=matchRule aria-live=polite></div>`}
+ <label><input type=checkbox id=sortConsent style="width:auto" ${localStorage.stashSorting==='off'?'':'checked'}> Automatically sort TikTok saves</label>
+ <small>Send individual video IDs to Stash’s caption service and TikTok for public descriptions. Uncheck to keep sorting local.</small>
  <button class=primary type=submit>${exists?'Unlock library':'Create my library'} &nbsp; →</button>
  </form><small>Saved only in this browser. Your password can’t be reset. Clearing site data removes your library.</small>`
  const secret=$('#secret'),repeat=$('#repeat'),form=$('form')
@@ -105,7 +107,7 @@ function login(next){
  ;(length&&pattern?repeat:secret).focus()
  return
  }
-let raw=await crypto.subtle.importKey('raw',enc.encode(secret.value),'PBKDF2',false,['deriveKey']);key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode(location.origin+id),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(exists){try{let [iv,c]=JSON.parse(localStorage[id]);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(c))))}catch{return alert('Could not unlock this library. Check your password.')}if(!next)home()}else{data={posts:[],sources:[]};await save();if(!next)connect()}if(next)await next()}}
+let raw=await crypto.subtle.importKey('raw',enc.encode(secret.value),'PBKDF2',false,['deriveKey']);key=await crypto.subtle.deriveKey({name:'PBKDF2',salt:enc.encode(location.origin+id),iterations:600000,hash:'SHA-256'},raw,{name:'AES-GCM',length:256},false,['encrypt','decrypt']);if(exists){try{let [iv,c]=JSON.parse(localStorage[id]);data=JSON.parse(new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:new Uint8Array(iv)},key,new Uint8Array(c))))}catch{return alert('Could not unlock this library. Check your password.')}data.autoPaused=!$('#sortConsent').checked;localStorage.stashSorting=data.autoPaused?'off':'on';if(!next)home()}else{data={posts:[],sources:[],autoPaused:!$('#sortConsent').checked};localStorage.stashSorting=data.autoPaused?'off':'on';await save();if(!next)connect()}if(next)await next()}}
 function connect(){window.Dashboard?.leave();
  page.hidden=true;page.innerHTML='';$('main').style.removeProperty('display')
  panel.innerHTML='<button class=backHome onclick="home()">← Back to library</button><h1>Add posts</h1><p>Import a file for multiple saves or paste links directly.</p>'+options()
@@ -151,7 +153,7 @@ function playerURL(url){
  }
  if(/(^|\.)tiktokv?\.com$/.test(hostname)){
  const m=pathname.match(/\/(?:video\/|v\/)(\d+)(?:\.html|\/)?$/)
- if(m)return 'https://www.tiktok.com/player/v1/'+m[1]+'?autoplay=0'
+ if(m)return 'https://www.tiktok.com/player/v1/'+m[1]+'?autoplay=0&description=1'
  }
  }catch{}
  return ''
@@ -232,16 +234,16 @@ function classify(text){
  const s=text.toLowerCase(),intro=s.slice(0,155)
  const rules=[
  ['Fitness',/workout|weightlifting|dumbbell|glute workout|pilates|deadlift|strength training/],
- ['Nails',/nails?|manicure|french tips/],
+ ['Nails',/\bnails?|manicure|french tips/],
  ['Weddings',/wedding|bride|bridal|groom|mehndi|haldi|shaadi|bridesmaid|marriage proposal|engagement|proposal ideas/],
  ['Skincare',/skin\b|skincare|spf\b|serum|acne|moistur|sunscreen/],
  ['Wellness',/pcos|hormone|hormonal|progesterone|cramps|bloating|nutrition|gut health|menstrual|wellness/],
- ['Beauty',/hair|makeup|glam\b|hairstyle|ponytail|french comb|lipstick|cosmetics|beauty routine|glossing/],
+ ['Beauty',/\bhair|makeup|glam\b|hairstyle|ponytail|french comb|lipstick|cosmetics|beauty routine|glossing/],
  ['Style',/sandals|outfit|fashion|saree|kanjeevaram|jewellery|wear your cap|wardrobe/],
  ['Travel',/hike|hiking|trail\b|canyon|beach|waterfall|viewpoint|lake |sunset|atardecer|vacation|itinerary|holiday activities|city guide|\bhour .{0,15}guide|bucket list trip|mountains/],
  ['Food',/food|recipe|pasta|cook|cake|dinner|restaurant|ramen|momo\b|latte|coffee|matcha|pizza|sushi|burrito|brunch|breakfast|paneer|cheese|chicken|sandwich|gelato|chocolate|brownie|bakery|dessert|lunch|dining|cafe|café|noodles|tacos?|#.{0,12}eats\b|shareable options|on every plate/],
- ['Education',/education|learn|school|study|tutorial|python|university/],
  ['Jobs',/\bjobs?\b|career|interview|internship|resume|hiring/],
+ ['Education',/education|learn|school|study|tutorial|python|university/],
  ['Lifestyle',/baby|babies|parenting|music|dance|bhangra|manifest\b|home decor|vinyls/],
  ['Travel',/travel|flight|trip\b|hotel|explore the|places to|bucket list|big city/]
  ]
@@ -252,9 +254,9 @@ function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'A
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.edited=true;p.tags=$('#tags').value.trim();p.c=c||classify([p.t,p.tags,p.caption].join(" "))}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home(true)}
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
-</script><script src="import.js?v=22"></script>
+</script><script src="import.js?v=26"></script>
 
 <link rel="stylesheet" href="dashboard.css?v=19">
-<script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script defer src="tiktok.js?v=20"></script><script defer src="dashboard.js?v=24"></script>
+<script defer src="react.min.js"></script>
+<script defer src="react-dom.min.js"></script>
+<script defer src="tiktok.js?v=20"></script><script defer src="captions.js?v=26"></script><script defer src="dashboard.js?v=26"></script>
