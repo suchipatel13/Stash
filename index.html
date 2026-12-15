@@ -149,7 +149,7 @@ function playerURL(url){
  const m=pathname.match(/^\/(?:[\w.]+\/)?(p|reels?|tv)\/([\w-]+)\/?$/)
  if(m)return 'https://www.instagram.com/'+(m[1].startsWith('reel')?'reel':'p')+'/'+m[2]+'/embed/'
  }
- if(/(^|\.)tiktok\.com$/.test(hostname)){
+ if(/(^|\.)tiktokv?\.com$/.test(hostname)){
  const m=pathname.match(/\/(?:video\/|v\/)(\d+)(?:\.html|\/)?$/)
  if(m)return 'https://www.tiktok.com/player/v1/'+m[1]+'?autoplay=0'
  }
@@ -188,7 +188,14 @@ function loadVisible(){
  },{rootMargin:'200px 0px'})
  document.querySelectorAll('[data-player]').forEach(el=>mediaObserver.observe(el))
 }
-function home(keep=false){if(window.Dashboard&&window.ReactDOM)return Dashboard.start(keep);
+function restoreShareLinks(posts){
+ for(const p of posts){
+ if(p.a!=='TikTok')continue
+ const old=p.u?.match(/^https:\/\/www\.tiktok\.com\/v\/(\d+)\.html$/)
+ if(old)p.u='https://www.tiktokv.com/share/video/'+old[1]+'/'
+ }
+}
+function home(keep=false){restoreShareLinks(data.posts);if(window.Dashboard&&window.ReactDOM)return Dashboard.start(keep);
  if(key)save().catch(()=>alert('Storage full. Changes could not be saved.'))
  const last=keep?page.querySelector('input')?.value||'':'';if(!keep)filter=source='';$('main').style.display='none';panel.innerHTML='';page.hidden=false
  page.innerHTML=`<nav class=top><strong>Stash</strong><button class=openPlans onclick="Plans.open()">Plans →</button>${key?'<button onclick="location.reload()">Lock library</button>':'<button onclick="exitDemo()">← Back to home</button>'}</nav>
@@ -245,9 +252,9 @@ function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'A
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.edited=true;p.tags=$('#tags').value.trim();p.c=c||classify([p.t,p.tags,p.caption].join(" "))}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home(true)}
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
-</script><script src="import.js?v=21"></script>
+</script><script src="import.js?v=22"></script>
 
 <link rel="stylesheet" href="dashboard.css?v=19">
 <script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script defer src="tiktok.js?v=20"></script><script defer src="dashboard.js?v=21"></script>
+<script defer src="tiktok.js?v=20"></script><script defer src="dashboard.js?v=22"></script>

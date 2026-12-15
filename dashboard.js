@@ -147,6 +147,23 @@ function App(){
  if(order==='Title')rows.sort((a,b)=>a.t.localeCompare(b.t))
  if(order==='Recently viewed'||route==='Recently viewed')rows.sort((a,b)=>(b.seen||0)-(a.seen||0))
  React.useEffect(()=>{loadVisible()})
+ function play(p){
+ const frame=document.createElement('iframe')
+ frame.title='TikTok player'
+ frame.referrerPolicy='no-referrer'
+ frame.allowFullscreen=true
+ frame.style.cssText='width:100%;height:min(60vh,560px);border:0'
+ const close=document.createElement('button')
+ close.textContent='Close player'
+ close.onclick=()=>box.close()
+ const link=document.createElement('a')
+ link.href=p.u;link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open original TikTok link ↗'
+ box.replaceChildren(close,frame,link)
+ box.addEventListener('close',()=>frame.remove(),{once:true})
+ box.showModal()
+ frame.src=playerURL(p.u)
+ view(p)
+ }
  function card({i,detail}){
  const p=posts[i],j=cats.indexOf(p.c),selected=picked?.includes(p)
  function toggle(k,l,n){return btn(icon(n,p[k]),()=>{p[k]=!p[k];change()},'mark',{'aria-label':l+' '+displayTitle(p.t),title:l,'aria-pressed':!!p[k]})}
@@ -157,7 +174,7 @@ function App(){
  picked?btn(selected?'✓ Selected':'Select',()=>S(selected?picked.filter(x=>x!==p):[...picked,p]),selected?'primary':''):div('line',toggle('heart','Favorite',4),toggle('pin','Bookmark',6))),
  h('b',{className:'topic',style:{backgroundColor:colors[j]||'#e5eee4'}},p.c),h('h3',null,displayTitle(p.t)),p.creator&&h('small',null,'@'+p.creator),p.demo&&p.tags&&!detail&&h('small',{className:'context'},p.tags),p.note&&h('p',null,p.note),detail&&h('small',null,detail),
  p.caption&&h('details',{onToggle:e=>{if(e.currentTarget.open)view(p)}},h('summary',null,'Read caption'),p.caption),
- !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p)},'Open post ↗'),btn('Edit details',()=>edit(p),'plain'))))
+ !picked&&div('foot',p.u&&h('a',{href:p.u,target:'_blank',rel:'noopener noreferrer',onClick:()=>view(p)},'Open post ↗'),p.a==='TikTok'&&playerURL(p.u)&&btn('Play',()=>play(p),'plain'),btn('Edit details',()=>edit(p),'plain'))))
  }
  const [limit,more]=use(48)
  const grid=list=>list.length?div('results',div('grid '+layout,...list.slice(0,limit).map(card)),list.length>limit&&btn('Show more saves',()=>more(limit+48))):div('blank','No saves here yet. ',btn('View all saves',()=>go('My Saves')))

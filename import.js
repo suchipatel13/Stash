@@ -134,6 +134,7 @@ function ttRead(text,name,stats){
  }
  if(id){
  if(/^https:\/\/(?:www\.)?tiktok\.com\/@[\w.-]+\/(?:video|photo)\/\d+\/?$/i.test(s))post.u=s
+ else post.u='https://www.tiktokv.com/share/video/'+id+'/'
  if(post.t==='TikTok · '+id+'.html')post.t='TikTok · '+id
  }
  out.push(post)
