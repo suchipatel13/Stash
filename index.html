@@ -245,9 +245,9 @@ function add(i){let p=data.posts[i];box.innerHTML='<nav><h2>'+(p?'Saved post':'A
 function commit(i){let p=data.posts[i],c=box.querySelector('select').value;if(p){p.t=box.querySelector('input').value.trim()||p.t;p.edited=true;p.tags=$('#tags').value.trim();p.c=c||classify([p.t,p.tags,p.caption].join(" "))}else{let list=[];for(let line of $('textarea').value.trim().split(/\n+/)){let [u,...words]=line.trim().split(/\s+/);if(!/^https:\/\/(?:[a-z0-9-]+\.)*(instagram|tiktok)\.com\/[^\s]+$/i.test(u))return alert('Use an HTTPS Instagram or TikTok link on each line.');if([...list,...data.posts].some(x=>x.u?.split('?')[0]===u.split('?')[0]))continue;let t=words.join(' ')||u.split('?')[0].replace(/^https?:\/\//,'');list.push({u,t,c:c||classify(t),a:new URL(u).hostname.endsWith('tiktok.com')?apps[0]:apps[1]})}if(!list.length)return alert('Already saved.');data.posts.unshift(...list)}box.close();home(true)}
 if(history.state?.demo)history.replaceState(null,'',location.pathname+location.search)
 landing()
-</script><script src="import.js?v=19"></script>
+</script><script src="import.js?v=21"></script>
 
 <link rel="stylesheet" href="dashboard.css?v=19">
 <script defer src="https://cdn.jsdelivr.net/npm/react@18.3.1/umd/react.production.min.js"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/react-dom@18.3.1/umd/react-dom.production.min.js"></script>
-<script defer src="tiktok.js?v=20"></script><script defer src="dashboard.js?v=20"></script>
+<script defer src="tiktok.js?v=20"></script><script defer src="dashboard.js?v=21"></script>

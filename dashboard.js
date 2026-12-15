@@ -21,7 +21,7 @@ function SortTik({posts,refresh}){
  const [status,set]=use(''),[running,run]=use(false),[review,R]=use(false),[pos,at]=use(0)
  const abort=React.useRef(null)
  React.useEffect(()=>()=>abort.current?.abort(),[])
- const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption),fresh=unread.filter(p=>!p.ttTried),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
+ const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption&&/\/@[\w.-]+\/(?:video|photo)\//.test(p.u)),fresh=unread.filter(p=>!p.ttTried),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
  if(!pending.length&&!status)return null
  async function start(){
  const ctrl=new AbortController()
@@ -62,13 +62,19 @@ function SortTik({posts,refresh}){
  function assign(c){p.c=c;p.edited=true;persist();refresh()}
  return div('sortTik',
  h('strong',null,pending.length?pending.length+' TikTok saves in Other':'TikTok review complete'),
- !running&&queue.length>0&&h('p',null,'Look up public captions to sort these saves. This sends video links to TikTok. Keep this page open while it runs.'),
+ !running&&p&&h('p',null,'TikTok exports can contain links without captions. Match labels from your Favorites page to sort existing saves. Your ZIP stays on your device.'),
+ !running&&queue.length>0&&h('p',null,'Optional public lookup sends '+queue.length+' creator links to TikTok. Keep this page open.'),
  status&&h('p',{role:'status'},status),
  div('shortcuts',running?btn('Pause',()=>abort.current?.abort()):queue.length>0&&!review&&btn(!fresh.length?'Retry missing captions':fresh.length<unread.length?'Continue with '+fresh.length+' unchecked':'Look up captions & categorize',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
- !running&&pending.length>0&&h('details',{open:!!status&&!review,style:{marginTop:14}},
- h('summary',null,'Match captions from a saved TikTok page'),
- h('p',null,'On TikTok in a desktop browser, open your Favorites and scroll to load posts. Save the page with Command + S or Ctrl + S. Choose the saved HTML file here.'),
- h('p',null,'Stash reads only matching post links and labels locally. Only posts included in the saved page can match. If only creator links were found, run caption lookup again.'),
+ !running&&pending.length>0&&h('details',{open:!review,style:{marginTop:14}},
+ h('summary',null,'Match TikTok captions'),
+ h('p',null,'On desktop Chrome, use the optional Stash reader to collect labels as you scroll. It only runs when you click it.'),
+ h('a',{href:'stash-reader.zip',download:'stash-reader.zip'},'Download Chrome reader'),
+ h('ol',null,
+ h('li',null,'Unzip the reader. In chrome://extensions, enable Developer mode and choose Load unpacked. Select the folder containing manifest.json.'),
+ h('li',null,'Open TikTok → Profile → Favorites. Click Stash Favorites Reader in the Extensions menu, then Start. Scroll slowly and check that the label count increases.'),
+ h('li',null,'Choose Download labels. Select Stash-labels.html below. You can repeat this in batches, then remove the reader.')),
+ h('p',null,'Already saved the Favorites webpage? You can also select that HTML file here. Only matching video IDs are used. No file is sent to Stash servers.'),
  h('input',{type:'file',accept:'.html,.htm', 'aria-label':'Saved TikTok page',onChange:async e=>{
  const file=e.target.files[0];e.target.value=''
  if(!file)return

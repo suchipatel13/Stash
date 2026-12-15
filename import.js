@@ -84,7 +84,7 @@ function instagramRows(json,name,stats){
  return extract({saved_posts:out},1)
 }
 const ttName=path=>norm(path.split('/').pop().replace(/\.(json|txt)$/i,''))
-const ttSection=k=>/^(?:favou?rite|saved|bookmarked)(?:videos?|posts?|items?)(?:list|history)?$/.test(k)
+const ttSection=k=>/^(?:favou?rite|saved|bookmarked)(?:videos?|posts?)(?:list|history)?$/.test(k)
 function ttPath(path){
  if(path.split('/').includes('__MACOSX')||path.split('/').pop().startsWith('.'))return false
  const k=ttName(path)
