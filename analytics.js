@@ -1,6 +1,6 @@
 // Only public project identifiers belong here. Never add a personal API key.
 const Metrics=(()=>{
- const token='', region='us'
+ const token='phc_sgKnVHvq7apVdbG9G5pSzRQjWxuynnR2s4ABy4EQ8Qjc', region='us'
  const configured=/^phc_[a-zA-Z0-9_-]{20,}$/.test(token)&&['us','eu'].includes(region)
  const pref='stash.metrics.v1'
  const enabled=()=>configured&&localStorage.getItem(pref)==='yes'

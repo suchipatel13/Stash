@@ -8,7 +8,7 @@ const {chromium}=require('playwright'),assert=require('node:assert/strict'),fs=r
  const host='http://127.0.0.1:8181/'
  await p.route('**/*',r=>{
  const url=r.request().url()
- if(url.startsWith(host+'analytics.js'))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('analytics.js','utf8').replace("token=''","token='phc_01234567890123456789012'")})
+ if(url.startsWith(host+'analytics.js'))return r.fulfill({contentType:'application/javascript',body:fs.readFileSync('analytics.js','utf8').replace(/token='[^']*'/,"token='phc_01234567890123456789012'")})
  if(url.startsWith(host))return r.continue()
  if(url.startsWith('https://us.i.posthog.com/')){events.push(JSON.parse(r.request().postData()));return r.fulfill({json:{status:1},headers:{'Access-Control-Allow-Origin':'*'}})}
  return r.abort()
