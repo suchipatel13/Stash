@@ -41,10 +41,12 @@ function readerLookup(item,signal){
  window.postMessage({source:'stash-sort-2',id,token},location.origin)
  })
 }
-function SortTik({posts,refresh}){
+function SortTik({posts,refresh,visible}){
+ const started=React.useRef(false)
+ const [automatic,enable]=use(false)
  const [ready,connectReader]=use(false),[progress,advance]=use(0),total=React.useRef(0)
  React.useEffect(()=>{
- function check(e){if(e.origin===location.origin&&e.source===window&&e.data?.source==='stash-reader-2'&&e.data.ready)connectReader(true)}
+ function check(e){if(e.origin===location.origin&&e.source===window&&e.data?.source==='stash-reader-2'&&e.data.ready){connectReader(true);if(e.data.auto){enable(true)}}}
  window.addEventListener('message',check)
  window.postMessage({source:'stash-sort-2',id:'ping'},location.origin)
  return ()=>window.removeEventListener('message',check)
@@ -53,8 +55,17 @@ function SortTik({posts,refresh}){
  const abort=React.useRef(null)
  React.useEffect(()=>()=>{if(abort.current){abort.current.abort();if(session===data&&key)persist()}},[])
  const pending=posts.filter(TikSort.eligible),unread=pending.filter(p=>!p.caption&&/^tt:\d{15,22}$/.test(postId(p))),fresh=unread.filter(p=>!p.scan23),queue=fresh.length?fresh:unread,p=pending[pos%pending.length]
- if(!pending.length&&!status)return null
+ React.useEffect(()=>{
+ if(!automatic||!fresh.length||started.current||data.autoPaused||!key||running)return
+ started.current=true
+ start()
+ },[automatic,fresh.length,running])
+ function pause(){data.autoPaused=true;abort.current?.abort();persist()}
+ if(!visible||(!pending.length&&!status))return null
  async function start(){
+ if(abort.current&&!abort.current.signal.aborted&&running)return
+ started.current=true
+ data.autoPaused=false
  const ctrl=new AbortController()
  abort.current=ctrl
  total.current=queue.length;advance(0);run(true)
@@ -67,19 +78,19 @@ function SortTik({posts,refresh}){
  set(report())
  const result=await readerLookup(item,ctrl.signal)
  if(ctrl.signal.aborted)break
- if(result.stop){reason=result.stop;break}
+ if(result.stop){data.autoPaused=true;reason=result.stop;break}
  if(!data.posts.includes(item)||!TikSort.eligible(item))continue
  checked++;advance(checked)
  if(result.text){streak=0;delete item.ttTried;if(TikSort.apply(item,result.text,result.creator))sorted++}
  else {
  missing++;last=result.error
  item.scan23=true
- if(++streak>=15){reason='Paused after 15 misses. Import a Favorites page below or continue with the next unchecked saves.';break}
+ if(++streak>=15){data.autoPaused=true;reason='Paused after 15 misses. Import a Favorites page below or continue with the next unchecked saves.';break}
  }
- if(checked%5===0){await save();refresh()}
+ if(checked===1||checked%5===0){await save();refresh()}
  if(checked<queue.length)await new Promise(resolve=>setTimeout(resolve,1400))
  }
- if(session===data&&key&&checked)await save()
+ if(session===data&&key)await save()
  }catch(e){reason='Could not save progress. Check browser storage before continuing.'}
  finally{
  if(abort.current===ctrl){set((reason||(ctrl.signal.aborted?'Paused. ':'Finished. '))+' '+report());run(false);refresh()}
@@ -87,17 +98,19 @@ function SortTik({posts,refresh}){
  }
  function assign(c){p.c=c;p.edited=true;persist();refresh()}
  return div('sortTik',
- h('strong',null,pending.length?pending.length+' TikTok saves in Other':'TikTok review complete'),
- !running&&queue.length>0&&h('p',null,ready?'Reader connected. Each link goes to TikTok for its public caption. Keep Stash open.':'Sort saved links by public captions and hashtags. Connect the Chrome reader once per tab.'),
- !running&&!ready&&queue.length>0&&h('details',{style:{marginTop:10}},
- h('summary',null,'Connect the reader on desktop Chrome'),
+ h('strong',null,running?'Sorting TikToks automatically':pending.length?pending.length+' TikTok saves in Other':'TikTok sorting complete'),
+ running&&h('p',null,'Checking public captions on TikTok. You can browse your library while this runs.'),
+ !running&&queue.length>0&&!automatic&&h('details',{style:{marginTop:10}},
+ h('summary',null,'Set up automatic sorting once in Chrome'),
+ h('p',null,'Auto Sort sends saved video IDs to TikTok for public captions when you unlock Stash or import saves. No login cookies are sent. You can pause anytime.'),
  h('ol',null,
- h('li',null,h('a',{href:'stash-reader-v2.zip',download:'stash-reader-v2.zip'},'Download Stash TikTok Reader 2.0'),' and unzip it. Replace the earlier reader if installed.'),
- h('li',null,'Open chrome://extensions, enable Developer mode, click Load unpacked and select the unzipped folder. The reader needs permission to request public TikTok pages.'),
- h('li',null,'Return to this Stash tab. Click the Extensions puzzle icon and select Stash TikTok Reader. Then click Categorize TikToks.'))),
+ h('li',null,h('a',{href:'stash-auto-sort.zip',download:'stash-auto-sort.zip'},'Download Stash Auto Sort'),' and unzip it. Remove earlier Stash readers.'),
+ h('li',null,'Open chrome://extensions, enable Developer mode and use Load unpacked to select the unzipped folder.'),
+ h('li',null,'Refresh Stash and unlock your library. Sorting starts automatically.'))),
+ !running&&automatic&&data.autoPaused&&h('p',null,'Automatic sorting paused. Resume when ready.'),
  status&&h('p',{role:'status'},status),
  running&&h('progress',{value:progress,max:total.current||1,style:{width:'100%'},'aria-label':'Links checked'}),
- div('shortcuts',running?btn('Pause',()=>abort.current?.abort()):queue.length>0&&!review&&ready&&btn(!fresh.length?'Retry missing captions':fresh.length<unread.length?'Continue with '+fresh.length+' unchecked':'Categorize TikToks',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
+ div('shortcuts',running?btn('Pause',pause):queue.length>0&&!review&&ready&&btn(!fresh.length?'Retry missing captions':automatic?'Resume sorting':'Sort now',start,'primary'),!running&&p&&btn(review?'Close review':'Review videos',()=>R(!review))),
  !running&&pending.length>0&&h('details',{style:{marginTop:14}},
  h('summary',null,'Import labels from a saved page instead'),
  h('p',null,'Select your saved TikTok Favorites HTML or a labels file from the reader. Only matching video IDs are used.'),
@@ -212,17 +225,19 @@ function App(){
  div('line mast',h('strong',null,'Stash'),!key&&h('b',null,'DEMO'),btn('Plans →',()=>plans(),'gold'),btn(key?'Lock library':'Exit demo',()=>key?location.reload():exitDemo(),'plain')),
  h('nav',{'aria-label':'Library'},tabs.map((x,i)=>btn(h(React.Fragment,null,icon(i),x),()=>go(x),route===x?'on':'',{key:x}))),
  div('line heading',h('h1',null,homeView?'For you':route==='Home'?'Search results':folder||route),!settings&&key&&btn('+ Add posts',connect,'primary')),
+ key&&h(SortTik,{posts,refresh,visible:settings||(['My Saves','Home'].includes(route)&&!q&&platform!=='Instagram'&&(!cat||cat==='Other'))}),
  settings?div('preferences',
  h('h2',null,'Appearance'),btn(dark?'Switch to light mode':'Switch to dark mode',()=>{dark=!dark;localStorage.stashTheme=dark?'dark':'light';document.body.classList.toggle('night',dark);refresh()}),
  h('h2',null,'Imports & categories'),key?btn('Import saves or paste links',connect):btn('Exit demo to import your posts',exitDemo),btn('+ New category',()=>create(false)),
  h('h2',null,'Privacy & library'),h('p',null,key?'Your library is encrypted in this browser. Clearing site data removes it.':'Demo changes disappear when you leave.'),
+ key&&h('p',null,'Stash Auto Sort checks public TikTok captions when connected. Pause above to stop lookups or disable the extension in Chrome.'),
  h('p',null,'Previews contact Instagram or TikTok. Maps send the selected place to Google.'),
  btn(showMedia?'Hide previews':'Enable platform previews',()=>{showMedia=!showMedia;refresh()}),btn('Clear viewing history',()=>{posts.forEach(p=>delete p.seen);change() },'',{disabled:!historyRows.length}),
  btn(key?'Lock library':'Exit demo',()=>key?location.reload():exitDemo(),'primary')):
  div('feed',
  div('query',h('input',{type:'search',placeholder:cat?'Search in '+cat:'Describe what you remember…','aria-label':'Search saves',value:q,onChange:e=>{Q(e.target.value);S(null)}}),
  div('line',...['Grid','List'].map(x=>btn(x,()=>{L(x);localStorage.stashLayout=x},layout===x?'on':'',{'aria-pressed':layout===x})))),
- key&&['My Saves','Home'].includes(route)&&!q&&platform!=='Instagram'&&(!cat||cat==='Other')&&h(SortTik,{posts,refresh}),
+
  homeView?div('welcome',div('shortcuts',btn('Bookmarks',()=>go('Bookmarks')),btn('Recently viewed',()=>go('Recently viewed')),btn('Try “healthy desserts”',()=>Q('healthy desserts'))),
  block('Recently added',all,'My Saves'),!all.length&&h('p',null,'Add posts to start your library.'),block('Recently viewed',historyRows,'Recently viewed'),block('Rediscover',old.slice(offset).concat(old.slice(0,offset)))):
  div('library',
