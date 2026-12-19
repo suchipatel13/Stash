@@ -24,7 +24,7 @@ section:has(.social){width:min(390px,85%)}section:has(.social) h1{font-size:clam
 <use href="#spark" x="488" y="383"/><use href="#spark" x="100" y="407"/>
 </svg></aside><section></section></main><article hidden></article><dialog></dialog>
 <link rel="stylesheet" href="plans.css?v=12"><script src="analytics.js?v=29"></script><script src="plans.js?v=14"></script><script src="search.js?v=11"></script><script>
-const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other','Gift Guides'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee','#ffe4ad'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
+const $=s=>document.querySelector(s), panel=$('section'), box=$('dialog'), page=$('article'),cats=['Travel','Food','Nails','Skincare','Education','Jobs','Weddings','Beauty','Style','Wellness','Lifestyle','Restaurants','Fitness','Other','Gift Guides','Hikes & Outdoors','Things to Do','Dance & Music','Life Hacks'],icons=['🌴','🍝','💅','🧴','📚','💼','💐','💄','👗','🌿','✨','📍','🏋️','🔖','🎁','🥾','📍','🎵','💡'],colors=['#bfe1fa','#ffcfaa','#ffd4e8','#c5edcf','#ddd4ff','#ffe393','#ffdce4','#eddfff','#f9e2cc','#cbe9db','#e5e7fb','#ffdbcc','#bde5d7','#eee','#ffe4ad','#bde5d7','#bfe1fa','#ddd4ff','#ffe393'],apps=['TikTok','Instagram'],esc=s=>s.replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('"','&quot;')
 let key,data,filter='',source='',enc=new TextEncoder(),id='stash-v1'
 let saveChain=Promise.resolve()
 function save(){const snapshot=JSON.stringify(data),secretKey=key;return saveChain=saveChain.catch(()=>{}).then(async()=>{let iv=crypto.getRandomValues(new Uint8Array(12)),cipher=await crypto.subtle.encrypt({name:'AES-GCM',iv},secretKey,enc.encode(snapshot));localStorage[id]=JSON.stringify([[...iv],[...new Uint8Array(cipher)]])})}
@@ -234,18 +234,71 @@ function draw(){
  loadVisible()
 }
 function thisFocus(){page.querySelector('[aria-pressed=true]').focus({preventScroll:true})}
-function specialTopic(text){
+function legacySpecialTopic(text){
  const s=text.toLowerCase().replace(/[_#-]+/g,' ')
  if(/\b(?:christmas|xmas|holiday)(?:wishlist|giftguide|giftideas|gifts|list)|\b(?:giftguide|giftideas)(?:for|20\d\d)/.test(s))return 'Gift Guides'
  if(/\b(?:christmas|xmas|holiday|festive)?\s*(?:gift\s*(?:ideas?|guides?|inspo|lists?|recommendations?)|wish\s*lists?)\b|\b(?:christmas|xmas|holiday)\s*(?:presents?|gifts?)\b|\bstocking\s*stuffers?\b/.test(s))return 'Gift Guides'
  if(/\b(?:short|long|balanced)\s*waist(?:ed)?\b|\bwaist\s*length\b|\b(?:high|low|mid)\s*rise\s*(?:pants|trousers|jeans)\b|\b(?:pants|trousers|jeans)\s*(?:fit|styling|style)\b/.test(s))return 'Style'
  return ''
 }
+// Intent-based categorization: subject outranks event/location context.
+function auditIntent(text){
+ const s=String(text||'').toLowerCase().replace(/[_#-]+/g,' ')
+ const has=r=>r.test(s)
+ if(has(/\b(?:pcos|progesterone|estrogen|cortisol|hormones?|hormonal|menstrual|period cramps|seed cycling)\b/))return 'Wellness'
+ if(has(/\b(?:graduation cap|wear your cap|life hacks?|lifehack)\b/))return 'Life Hacks'
+ if(has(/\b(?:choreograph\w*|dance routine|dance tutorial|dance performance|bhangra|sangeet dance|dance challenge|dance moves|bridesmaids? dance|dance practice)\b|\bdc\s*:/))return 'Dance & Music'
+ if(has(/\b(?:marriage proposal|proposal ideas|will you marry me|proposal setup|engagement proposal|live wedding painting|wedding bookings)\b/))return 'Weddings'
+ if(has(/\b(?:glowing skin|clear skin|healthy hair)\b/)&&has(/\b(?:nutrition|foods?|drinks?|seeds?|recipe|overnight soaks|what to eat)\b/))return 'Wellness'
+ if(has(/\b(?:hair\s*styles?|bridal hair|hair\s*artist|hair\s*stylist|haircare|braids?|ponytails?|hair masks?|french combs?|make\s*up|mua|glam|eye shadow|eyeshadow|lipstick|mascara|concealer)\b/))return 'Beauty'
+ if(has(/\b(?:wedding guest looks?|wedding outfits?|wedding guest outfits?|desi outfit|outfit roundup|lehenga|kanjeevaram|saree|wedding season looks?)\b/))return 'Style'
+ if(has(/\b(?:hikes?|hiking|trail|trailhead|waterfalls?|uvas canyon|scenic overlook|hawk hill|dragon mountain|trekking)\b/))return 'Hikes & Outdoors'
+ if(has(/\b(?:holiday activities|holiday lights|christmas lights|family friendly activities|things to do in|local activities|sunset spot|sunset viewpoint|scenic viewpoint|local walk|day out)\b/))return 'Things to Do'
+ if(has(/\b(?:coffee|matcha|latte|espresso|café|cafe|gelato|desserts?|ice cream|ramen|momo|brunch|burritos?|pizza|sushi|sandwiches?)\b/)&&!has(/\b(?:itinerary|city guide|24 hour guide)\b/))return 'Food'
+ if(has(/\b(?:nutrition|nutritional|healthy eating|nutrients|diet tips)\b/))return 'Wellness'
+ return ''
+}
+function auditSubtopic(p){
+ const s=[p.t,p.caption,p.tags].filter(Boolean).join(' ').toLowerCase().replace(/[_#-]+/g,' ')
+ const has=r=>r.test(s)
+ const wedding=has(/\b(?:weddings?|bride|bridal|groom|mehndi|haldi|shaadi|bridesmaids?|engagement|sangeet)\b/)
+ if(p.c==='Beauty'){
+  if(has(/\b(?:hair masks?|hair care|haircare)\b/))return 'Hair Care'
+  if(has(/\b(?:hair\s*styles?|hair\s*artist|hair\s*stylist|bridal hair|braids?|ponytails?|french combs?)\b/))return wedding?'Wedding Hairstyles':'Hairstyles'
+  if(has(/\b(?:make\s*up|mua|glam|lipstick|mascara|concealer)\b/))return wedding?'Wedding Bridal Makeup & Glam':'Makeup & Glam'
+ }
+ if(p.c==='Style'&&wedding)return 'Wedding Guest & Bridal Fashion'
+ if(p.c==='Dance & Music')return wedding?'Wedding Choreography':'Dance & Choreography'
+ if(p.c==='Weddings'){
+  if(has(/\b(?:proposal|engagement|marry me)\b/))return 'Proposals & Engagements'
+  if(has(/\b(?:painting|vendor|bookings)\b/))return 'Wedding Vendors'
+ }
+ if(p.c==='Hikes & Outdoors')return has(/waterfalls?|canyon/)?'Waterfall Trails':has(/viewpoint|sunset|overlook|hawk hill|atardecer/)?'Scenic Viewpoints':'Hiking Trails'
+ if(p.c==='Things to Do')return has(/holiday|christmas|festive/)?'Holiday Activities':has(/sunset|viewpoint|overlook/)?'Scenic Viewpoints':'Local Activities'
+ if(p.c==='Travel')return has(/itinerary|guide/)?'Local Itineraries':has(/day trip|lake|drive/)?'Day Trips':''
+ if(p.c==='Wellness')return has(/pcos|progesterone|estrogen|cortisol|hormone|menstrual|period|cramps/)?'Hormonal Health':has(/nutrition|seeds?|foods?|diet|nutrient|recipe/)?'Nutrition':''
+ if(p.c==='Food'||p.c==='Restaurants'){
+  if(has(/\b(?:recipe|ingredients|homemade|let.s make|how to make|bake|marinate)\b/))return 'Recipes'
+  if(has(/\b(?:coffee|matcha|latte|espresso|café|cafe|drinks?)\b/))return 'Coffee & Drinks'
+  if(has(/\b(?:desserts?|gelato|ice cream|bakery|brownies?|cookies?)\b/))return 'Desserts'
+  if(has(/restaurant|spot|dine|brunch|ramen|burrito|sushi|pizza|sandwich|best|ranked/))return 'Restaurants'
+ }
+ return ''
+}
+function categoryAliases(p){
+ const secondary=[]
+ const s=[p.t,p.caption,p.tags].filter(Boolean).join(' ').toLowerCase()
+ if(['Beauty','Style','Dance & Music'].includes(p.c)&&/\b(?:weddings?|bridal|bride|groom|mehndi|haldi|engagement|bridesmaids?|sangeet)\b/.test(s))secondary.push('Weddings')
+ if(['Hikes & Outdoors','Things to Do'].includes(p.c))secondary.push('Travel')
+ return [...new Set([p.c,...secondary])]
+}
+
+function specialTopic(text){return legacySpecialTopic(text)||auditIntent(text)}
 function subtopic(p){
  const s=[p.t,p.caption,p.tags].join(' ')
  if(p.c==='Gift Guides'&&/christmas|xmas|stocking\s*stuffers/i.test(s))return 'Christmas'
- if(p.c==='Style'&&specialTopic(s)==='Style')return 'Body Proportions & Fit'
- return ''
+ if(p.c==='Style'&&legacySpecialTopic(s)==='Style')return 'Body Proportions & Fit'
+ return auditSubtopic(p)
 }
 function classify(text){
  const intent=specialTopic(text)
@@ -279,4 +332,4 @@ if(location.hash==='#demo')window.addEventListener('DOMContentLoaded',()=>{histo
 <link rel="stylesheet" href="dashboard.css?v=19">
 <script defer src="react.min.js"></script>
 <script defer src="react-dom.min.js"></script>
-<script defer src="tiktok.js?v=27"></script><script defer src="captions.js?v=27"></script><script defer src="dashboard.js?v=28"></script>
+<script defer src="tiktok.js?v=27"></script><script defer src="captions.js?v=27"></script><script defer src="dashboard.js?v=30"></script>
