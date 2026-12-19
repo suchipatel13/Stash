@@ -184,12 +184,13 @@ function App(){
  btn('+ New collection',()=>create(true),'',{type:'button'}),
  h('button',{className:'primary'},'Save changes'),btn('Delete from library',()=>remove(modal),'danger',{type:'button'})))
  }
+ const categoryKeys=p=>typeof categoryAliases==='function'?categoryAliases(p):[p.c]
  const all=posts.map((p,i)=>({...p,i}))
- let rows=q.trim()?StashSearch.run(posts.map(p=>({...p,tags:[p.tags,p.note,subtopic(p)].filter(Boolean).join(' ')})),q,''):all
+ let rows=q.trim()?StashSearch.run(posts.map(p=>({...p,tags:[p.tags,p.note,subtopic(p),...categoryKeys(p)].filter(Boolean).join(' ')})),q,''):all
  rows=rows.filter(p=>(platform==='All platforms'||p.a===platform)&&
  (route!=='Favorites'||p.heart)&&(route!=='Bookmarks'||p.pin)&&(route!=='Recently viewed'||p.seen)&&(!folder||p.groups?.includes(folder)))
- const chips=[...new Set(rows.map(p=>p.c))]
- if(cat)rows=rows.filter(p=>p.c===cat)
+ const chips=[...new Set(rows.flatMap(categoryKeys))]
+ if(cat)rows=rows.filter(p=>categoryKeys(p).includes(cat))
  if(order==='Oldest first')rows.sort((a,b)=>b.i-a.i)
  if(order==='Title')rows.sort((a,b)=>a.t.localeCompare(b.t))
  if(order==='Recently viewed'||route==='Recently viewed')rows.sort((a,b)=>(b.seen||0)-(a.seen||0))
